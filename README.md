@@ -1,1 +1,60 @@
-# Last-rain
+# Última Chuva
+
+Sobrevivência zumbi isométrica para 1 a 4 jogadores, feita no **Godot 4.8**. Etapa atual: **3, itens, fome e sede**.
+
+## Jogar
+
+1. Abra o Godot 4.8, escolha **Importar** e aponte para o `project.godot` desta pasta. Na primeira vez ele leva um instante preparando os modelos.
+2. Aperte **F5**.
+3. Quem cria o mundo vê um código no alto da tela. Os outros digitam esse código no menu.
+
+O computador de quem cria o mundo é o servidor: se essa pessoa sair, o mundo fecha. O código funciona entre computadores **na mesma rede**. O Windows pode pedir permissão na primeira vez; aceite para redes privadas. Para jogar pela internet, use uma rede virtual como o Tailscale e digite o endereço IP no lugar do código, ou libere a porta 2567 (UDP) no roteador.
+
+**Testar com dois jogadores num computador só:** no Godot, menu *Depurar → Personalizar Instâncias de Execução*, ative várias instâncias, deixe 2 e aperte F5. Crie o mundo numa janela e use o código na outra.
+
+| Tecla | Ação |
+| --- | --- |
+| WASD ou setas | andar |
+| Shift | correr (gasta fôlego) |
+| C | agachar e levantar; agachado os passos quase não fazem barulho |
+| Espaço | passar por cima de cerca ou janela; longe delas, pular |
+| Espaço duas vezes, Q ou botão direito | esquivar: andando, rola; parado, recua; logo depois de um golpe, desvia de lado. No começo da esquiva a mordida erra |
+| E | abrir e fechar porta ou janela, vasculhar móvel, pegar o que está no chão |
+| Tab ou I | mochila: comer, beber, tratar, empunhar, largar e fabricar (Esc fecha) |
+| R | trocar de arma; depois da última, mãos livres |
+| Clique | bater na direção do ponteiro; o terceiro golpe seguido empurra e derruba. Também quebra janela e porta |
+| F | bater no zumbi mais próximo ou na janela ao lado |
+| Roda do mouse | zoom; segurando e arrastando, move a câmera (volta quando você anda) |
+| M | ligar e desligar o som (o volume fica na barra do alto) |
+| F11 | tela cheia |
+
+## Pastas
+
+- `jogo/regras`: movimento, mapa, móveis e itens. Vale igual para servidor e jogador.
+- `jogo/servidor`: o mundo, os zumbis e o caminho deles. Só o servidor decide.
+- `jogo/cena` e `jogo/telas`: o que se vê. `jogo/rede.gd`: conexão. `jogo/som.gd`: sons e o nível de cada um.
+- `arte`, `mapas`: modelos, texturas, sons e o mapa.
+- `docs`: especificação, decisões, mecânicas e licenças.
+- `versao-web`: a primeira versão, em Three.js e Colyseus, guardada como referência. Também é ela que prepara a arte.
+
+Peso, efeito, dano, receitas e o que cada móvel guarda estão em `jogo/regras/itens.gd`. O ritmo da fome e da sede está em `CORPO`, em `jogo/regras/regras.gd`.
+
+## Editar o mapa
+
+Abra `mapas/teste.tmj` no Tiled, desenhe nas camadas `chao`, `paredes`, `moveis` e `natureza`, salve e abra o jogo de novo. As zonas e propriedades estão explicadas em `versao-web/README.md`.
+
+## Testes e servidor sem janela
+
+Troque `godot` pelo caminho do executável `..._console.exe`.
+
+```
+godot --headless --path . -s testes/rodar.gd
+godot --path . res://testes/robo.tscn --windowed -- PASTA_DAS_FOTOS combate
+godot --headless --path . -- --servidor
+```
+
+O primeiro confere as regras. O segundo abre o jogo e joga sozinho; `lugares` tira fotos, e `anfitriao` com `visita`, abertos juntos, testam dois jogadores. O terceiro abre só o servidor.
+
+## Licenças
+
+Veja `docs/licencas.md`.

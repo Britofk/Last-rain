@@ -1,0 +1,212 @@
+class_name Cenario
+extends Node3D
+## O mundo parado: chão, água, casas, móveis e plantas. Carrega só os pedaços do mapa perto da tela.
+
+## Alcance de carregamento em chunks, para cada lado do centro da tela.
+const ALCANCE := 2
+const TC := Regras.TAMANHO_CHUNK
+## Vizinhos na ordem de preferência para encostar um móvel, com o giro que o deixa de costas para a parede.
+const COSTAS := [[0, -1, 0.0], [-1, 0, PI / 2], [0, 1, PI], [1, 0, -PI / 2]]
+## Móveis que não procuram parede para encostar.
+const SOLTOS := ["hidrante", "caixa", "barraca", "fogueira", "barril", "caixote", "tora", "lenha", "placa", "abajur", "mesa", "centro"]
+## Árvores: modelo e escala. Pinheiros dominam a mata; perto das casas, árvores de copa larga.
+const MATA := [["Pine_1", 0.95], ["Pine_2", 0.95], ["Pine_3", 0.85], ["Pine_4", 0.95], ["CommonTree_1", 0.78], ["CommonTree_3", 0.72], ["CommonTree_4", 0.8]]
+const QUINTAL := [["CommonTree_1", 0.8], ["CommonTree_2", 0.85], ["CommonTree_3", 0.72], ["CommonTree_5", 0.8], ["TwistedTree_1", 0.4], ["TwistedTree_3", 0.38]]
+
+var mapa: Mapa
+## Paredes, portas e janelas como estão agora.
+var terreno: Mapa
+var esquadrias := Esquadrias.new()
+var _casas := Casas.new()
+var _chao: Chao
+var _pecas: Dictionary
+var _plantas: Dictionary
+var _chunks := {}
+## Tapetes, quadros e outros objetos soltos do mapa, por bloco.
+var _enfeites := {}
+## Lotes do pedaço em montagem: tipo -> lista de [Transform3D, Color].
+var _lote_pecas := {}
+var _lote_plantas := {}
+
+func montar(m: Mapa, objetos: Dictionary[String, ArrayMesh], para_sol: Vector3, para_camera: Vector3) -> void:
+	mapa = m
+	terreno = m.terreno()
+	_pecas = Pecas.montar(objetos)
+	_plantas = Pecas.plantas()
+	for e in m.zonas:
+		if e.tipo == "enfeite" and _pecas.has(str(e.props.get("modelo"))):
+			_enfeites.get_or_add(Vector2i(floori(e.x + e.largura / 2), floori(e.z + e.fundo / 2)), []).append(e)
+	_chao = Chao.new(m)
+	_casas.montar(m, objetos)
+	esquadrias.montar(m, objetos)
+	add_child(_casas)
+	add_child(esquadrias)
+	var agua := _chao.superficie(para_sol, para_camera)
+	if agua:
+		add_child(agua)
+
+func mudar_objeto(bloco: int, estado: int) -> void:
+	var o := esquadrias.obter(bloco)
+	if o:
+		o.aplicar(terreno, estado)
+		esquadrias.mudar(bloco, estado)
+
+## Nome do chão num ponto, para o som dos passos.
+func solo(x: float, z: float) -> String:
+	return "moita" if mapa.na_moita(x, z) else mapa.tipo("chao", floori(x), floori(z))
+
+## Mantém só os pedaços em volta do centro da tela e atualiza telhados e recortes pelo jogador.
+func atualizar(jogador: Vector2, centro: Vector2) -> void:
+	var c := Vector2i((centro / TC).floor())
+	for k: Vector2i in _chunks.keys():
+		if maxi(absi(k.x - c.x), absi(k.y - c.y)) > ALCANCE + 1:
+			_chunks[k].queue_free()
+			_chunks.erase(k)
+	for b in range(maxi(0, c.y - ALCANCE), mini(ceili(mapa.fundo / float(TC)), c.y + ALCANCE + 1)):
+		for a in range(maxi(0, c.x - ALCANCE), mini(ceili(mapa.largura / float(TC)), c.x + ALCANCE + 1)):
+			var k := Vector2i(a, b)
+			if not _chunks.has(k):
+				_chunks[k] = _pedaco(a, b)
+				add_child(_chunks[k])
+	var casa := _casas.atualizar(jogador.x, jogador.y)
+	RenderingServer.global_shader_parameter_set("dentro", 1.0 if casa else 0.0)
+	if casa:
+		RenderingServer.global_shader_parameter_set("interior", Vector4(casa.x, casa.z, casa.x + casa.largura, casa.z + casa.fundo))
+
+## Sorteio fixo por bloco: todos os jogadores veem o mesmo cenário.
+static func _acaso(x: int, z: int, s := 0) -> float:
+	return fposmod(sin(x * 127.1 + z * 311.7 + s * 74.7) * 43758.5453, 1.0)
+
+func _por(tipo: String, x: float, z: float, giro := 0.0, y := 0.0) -> void:
+	if not _pecas.has(tipo):
+		push_warning("Peça sem modelo 3D: " + tipo)
+		return
+	_lote_pecas.get_or_add(tipo, []).append([Geo.posta(x, y, z, giro), Color.WHITE])
+
+## Planta com giro, tamanho e tom sorteados para o bloco.
+func _plantar(tipo: String, x: int, z: int, escala: float, s: int, tom := "#d8dcc4", solta := 0.0, luz := 1.0) -> void:
+	var claro := pow(luz * (0.82 + _acaso(x, z, s + 3) * 0.3), 1 / 2.2)
+	var cor := Color(tom)
+	var t := Geo.posta(x + 0.5 + (_acaso(x, z, s) - 0.5) * solta, 0, z + 0.5 + (_acaso(x, z, s + 1) - 0.5) * solta, _acaso(x, z, s + 2) * TAU)
+	t.basis = t.basis.scaled(Vector3.ONE * escala * (0.85 + _acaso(x, z, s + 4) * 0.35))
+	_lote_plantas.get_or_add(tipo, []).append([t, Color(cor.r * claro, cor.g * claro, cor.b * claro)])
+
+func _pedaco(a: int, b: int) -> Node3D:
+	_lote_pecas = {}
+	_lote_plantas = {}
+	for z in range(b * TC, mini((b + 1) * TC, mapa.fundo)):
+		for x in range(a * TC, mini((a + 1) * TC, mapa.largura)):
+			_bloco(x, z)
+	var no := Node3D.new()
+	no.add_child(_chao.pedaco(a * TC, b * TC, TC))
+	for par: Array in [[_lote_pecas, _pecas], [_lote_plantas, _plantas]]:
+		for tipo: String in par[0]:
+			var itens: Array = par[0][tipo]
+			for p: Pecas.Parte in par[1][tipo]:
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_colors = true
+				mm.mesh = p.malha
+				mm.instance_count = itens.size()
+				for i in itens.size():
+					mm.set_instance_transform(i, itens[i][0])
+					mm.set_instance_color(i, itens[i][1])
+				var malha := MultiMeshInstance3D.new()
+				malha.multimesh = mm
+				malha.material_override = p.material
+				if not p.sombra:
+					malha.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				no.add_child(malha)
+	return no
+
+func _bloco(x: int, z: int) -> void:
+	var chao := mapa.tipo("chao", x, z)
+	var parede := mapa.tipo("paredes", x, z)
+	var movel := mapa.tipo("moveis", x, z)
+	var nat := mapa.tipo("natureza", x, z)
+	var r := _acaso(x, z, 9)
+	if chao == "asfalto": # tracejado no meio da rua, no sentido dela
+		var rua := func(i: int, j: int) -> bool: return mapa.tipo("chao", x + i, z + j) == "asfalto"
+		if x % 4 < 2 and rua.call(0, 2) and rua.call(0, -2) and not rua.call(0, 3) and not rua.call(0, -3):
+			_por("faixa", x + 0.5, z + 0.5)
+		elif z % 4 < 2 and rua.call(1, 0) and rua.call(-2, 0) and not rua.call(2, 0) and not rua.call(-3, 0):
+			_por("faixa", x, z + 0.5, PI / 2)
+	for e: Dictionary in _enfeites.get(Vector2i(x, z), []):
+		_por(str(e.props.modelo), e.x + e.largura / 2, e.z + e.fundo / 2, deg_to_rad(float(e.props.get("giro", 0))), float(e.props.get("altura", 0)))
+	if parede == "cerca":
+		_por("cerca", x + 0.5, z + 0.5)
+		var n := 0
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 1)]:
+			if mapa.tipo("paredes", x + d.x, z + d.y) == "cerca":
+				_por("trilho", x + 0.5, z + 0.5, n * PI / 2)
+			n += 1
+	if movel and movel != "resto":
+		_mobiliar(movel, x, z)
+	match nat:
+		"arvore":
+			var borda := mini(mini(x, z), mini(mapa.largura - 1 - x, mapa.fundo - 1 - z))
+			var lista := MATA if borda < 9 else QUINTAL
+			if r < 0.05:
+				_plantar("DeadTree_5", x, z, 0.36, 10, "#e8ddd0", 0, 2.4)
+			else:
+				var t: Array = lista[floori(_acaso(x, z, 12) * lista.size())]
+				var pinho: bool = t[0].begins_with("Pine")
+				_plantar(t[0], x, z, t[1], 10, "#d8d8c4" if pinho else "#e6dccb" if t[0].begins_with("Twisted") else "#dcdcc0", 0, 1.9 if pinho else 1.0)
+			if _acaso(x, z, 20) < 0.4:
+				_plantar("Fern_1", x, z, 0.13, 21, "#dbe3bd", 1.2)
+			if borda < 12 and _acaso(x, z, 24) < 0.16:
+				_por("cogumelo", x + 0.5 + (0.55 if _acaso(x, z, 25) < 0.5 else -0.55), z + 1, r * 40)
+		"moita":
+			for i in 2:
+				_plantar("Moita", x, z, 1.05, 80 + i * 7, "#c9d3a8" if i else "#d9dcb4", 0.7)
+		"arbusto":
+			if chao == "terra":
+				_por("abobora" if z % 4 else "milho", x + 0.5, z + 0.5, r * TAU)
+			else:
+				_plantar("Bush_Common_Flowers" if r < 0.3 else "Plant_7_Big" if r < 0.6 else "Bush_Common", x, z, 0.52, 10, "#d6d8ba")
+		"pedra":
+			if r < 0.3:
+				_por("toco", x + 0.5, z + 0.5, r * 20)
+			else:
+				_plantar("Rock_Medium_%d" % (1 + floori(r * 3)), x, z, 0.32, 10, "#d6d3c8", 0, 1.7)
+	if chao != "grama" or parede or movel:
+		return
+	# Capim em tufos: mais denso onde o sorteio "grande" manda, ralo no resto.
+	var mancha := _acaso(x / 4, z / 4, 7)
+	for i in (1 if nat == "pedra" or mancha < 0.35 else 2 if mancha < 0.7 else 3):
+		_plantar("Grass_Common_Short" if _acaso(x, z, 30 + i) < 0.75 else "Grass_Wispy_Short", x, z, 0.3, 40 + i * 5, "#aebb83" if mancha > 0.5 else "#c3c08a", 1)
+	if not nat and _acaso(x, z, 60) < 0.025:
+		_plantar("Flower_3_Group", x, z, 0.24, 61, "#e2dcc4", 0.8)
+	if not nat and _acaso(x, z, 70) < 0.02:
+		_plantar("Plant_1", x, z, 0.4, 71, "#dde3bd", 0.8)
+
+## Escolhe para onde o móvel olha: de costas para a parede, virado para a rua ou para a televisão.
+func _mobiliar(tipo: String, x: int, z: int) -> void:
+	var ocupa: Vector2i = Pecas.OCUPA.get(tipo, Vector2i.ONE)
+	if tipo == "carro":
+		var deitado := mapa.tipo("moveis", x + 2, z) == "resto" and mapa.tipo("moveis", x + 3, z) == "resto"
+		var volta := (PI / 2 if deitado else 0.0) + (PI if _acaso(x, z, 90) < 0.5 else 0.0) + (_acaso(x, z, 91) - 0.5) * 0.08
+		_por("carro_%d" % ((x + z) % 3), x + (2 if deitado else 1), z + (1 if deitado else 2), volta)
+		return
+	var giro := 0.0
+	var px := x + ocupa.x / 2.0
+	var pz := z + ocupa.y / 2.0
+	if tipo in ["poste", "banco"]:
+		giro = 0.0 if "asfalto" in [mapa.tipo("chao", x, z + 1), mapa.tipo("chao", x, z + 2)] else PI
+	elif tipo in ["sofa", "poltrona"]:
+		var perto := 99
+		for j in range(-6, 7):
+			for i in range(-6, 7):
+				if absi(i) + absi(j) < perto and mapa.tipo("moveis", x + i, z + j) == "tv":
+					perto = absi(i) + absi(j)
+					giro = (0.0 if j > 0 else PI) if ocupa.x > 1 or absi(j) >= absi(i) else PI / 2 if i > 0 else -PI / 2
+	elif not tipo in SOLTOS:
+		for v: Array in COSTAS:
+			if mapa.tipo("paredes", x + (ocupa.x if v[0] > 0 else v[0]), z + (ocupa.y if v[1] > 0 else v[1])) in ["parede", "janela", "porta"]:
+				giro = v[2]
+				# A parede tem 20 cm e fica no meio do bloco dela: sobra espaço para encostar o móvel.
+				var recua: float = 0.3 if ocupa.x * ocupa.y > 1 else 0.9 - Pecas.ENCOSTA.get(tipo, 0.48)
+				px += v[0] * recua
+				pz += v[1] * recua
+				break
+	_por(tipo, px, pz, giro)

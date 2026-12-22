@@ -1,0 +1,57 @@
+# Decisões depois da especificação
+
+Quando este arquivo e a especificação discordarem, vale este.
+
+| Data | Decisão |
+| --- | --- |
+| 22/12/2026 | Personagens no estilo do Zombie Apocalypse Kit (corpo baixo, cabeça grande), em vez de proporção humana. Todos usam o esqueleto de 43 ossos do kit. |
+| 22/12/2026 | Aproveitar material livre sempre que possível, em vez de criar do zero. |
+| 22/12/2026 | Sem Unity nem Godot: Three.js no navegador e Colyseus no servidor. |
+| 22/12/2026 | O jogo deve poder ser baixado no computador (Electron), depois da etapa 7. Por isso não depende de sites externos e o endereço do servidor é configurável. |
+| 22/12/2026 | Os quatro modelos do kit entram já na etapa 1, como versões provisórias de Dandara, Tonho, Jade e Caio. |
+| 22/12/2026 | Os zumbis e o combate básico (etapa 2) entram junto com a melhoria visual. |
+| 22/12/2026 | Espaço diante de cerca, caixa, pedra ou janela aberta: o personagem apoia as mãos e passa por cima. Longe delas, é só um pulo no lugar. Os Ocos também passam, mas caem. |
+| 22/12/2026 | Casas no estilo de subúrbio americano, com portas e janelas que abrem e quebram. |
+| 22/12/2026 | Regras de percepção, barulho e cansaço inspiradas no Project Zomboid (ver `mecanicas-zomboid.md`). |
+| 22/12/2026 | Braços dos personagens no mesmo tamanho e com o mesmo movimento dos dois lados. |
+| 22/12/2026 | Sons baixos, e vozes dos zumbis discretas: raras, sem agudos e ouvidas só de perto. |
+| 22/12/2026 | Combate, esquiva e travessia usam a Universal Animation Library 2; objetos vêm de Kenney, itch.io e Quaternius. |
+| 22/12/2026 | Espaço duas vezes esquiva. Porta abre e fecha dos dois lados. Agachado bem visível. |
+| 22/12/2026 | Sons escolhidos pelo usuário entre cinco opções: pulo (salto curto), golpe (pesado), acerto (soco seco), ataque do zumbi (rosnado curto), mordida (mastigada). |
+| 22/12/2026 | Continuar sem engine pronta: Three.js e Colyseus. |
+| 22/12/2026 | **Mudar para o Godot 4.8**, a pedido de quem dirige o projeto. Substitui as duas decisões anteriores sobre engine. As etapas 1 a 3 foram refeitas em GDScript com as mesmas regras e números; a versão web fica em `versao-web`. |
+| 22/12/2026 | Quem cria o mundo é o servidor (ENet, porta 2567 UDP). O código do mundo é o endereço dessa pessoa na rede local; também dá para digitar um IP. |
+| 22/12/2026 | Etapa 3: vasculhar, inventário por peso, comida, água, curativos, armas improvisadas e receitas. |
+
+Ajustes técnicos da etapa 1:
+
+- O mapa fica em `.tmj` e `.tsj`, as extensões atuais do Tiled para JSON.
+- Quem cai tem 60 segundos para voltar com o mesmo personagem.
+- O personagem contorna quinas sozinho, para não prender em portas.
+
+Ajustes técnicos da etapa 2:
+
+- Paredes, portas, janelas e cercas ocupam só 20 cm no meio do bloco. O mapa continua em blocos de 1 m.
+- Cada mundo guarda o estado das próprias portas e janelas; o mapa em disco não muda.
+- A cena de passar por cima e o deslocamento no servidor usam a mesma curva (`TRANSPOR`, em `jogo/regras/movimento.gd`), para as mãos caírem na cerca.
+- Sem arma na mão, o ataque é um soco.
+- Se os quatro personagens morrerem, a lista recomeça. É provisório, até existir o fim de partida.
+- O jogo reduz a nitidez sozinho quando fica abaixo de 40 quadros por segundo.
+- Os originais ficam em `versao-web/assets/originais` e não vão para o jogo. Em `versao-web`, `npm run arte` prepara a arte e `npm run arte:godot` a leva para `arte/`.
+- A versão gratuita da Universal Animation Library 2 não traz esquiva nem travessia prontas. A travessia junta a subida de 1 m com a queda. O rolamento vem da biblioteca 1, e o recuo e os desvios, do KayKit.
+- No espaço duplo, o primeiro toque já pula; o segundo troca o pulo pela esquiva e devolve o fôlego do pulo.
+- Portas alcançam 2,1 m, nunca através da parede. Quem está no vão dá um passo para o lado quando a porta fecha; um Oco no vão não deixa fechar.
+- Dois socos e um empurrão formam a sequência. O empurrão derruba o Oco por 2,4 s.
+- O nível de cada som está em `NIVEL`, no arquivo `jogo/som.gd`.
+
+Ajustes técnicos da etapa 3:
+
+- O conteúdo de um móvel é sorteado quando alguém o vasculha pela primeira vez, e só então vai para os jogadores. Depois disso é o mesmo para todos.
+- Vasculhar, comer, beber, tratar e fabricar levam alguns segundos. Andar, brigar ou apanhar interrompe, sem gastar o item.
+- Comida e água vão de 100 a 0: a água acaba em 35 minutos e a comida em 55. Abaixo de 25, o fôlego volta mais devagar; no zero, perde-se vida.
+- A vida só volta sozinha com comida e água acima de 50, um ponto a cada 8 s. Curativos recuperam mais e estancam o sangue.
+- Água da torneira adoece, por causa do fungo. Ferver num fogão ou numa fogueira resolve.
+- A mochila aumenta a carga em 6 kg. Não dá para passar do peso máximo.
+- Com arma, o terceiro golpe seguido continua sendo o empurrão.
+- Quem morre leva os itens para o Oco em que se transforma; derrubado, ele os deixa no chão. Quem sai do mundo deixa as coisas onde estava. Um Oco comum às vezes tem algo no bolso.
+- Armas de fogo, cansaço (sono) e infecção ficaram de fora.

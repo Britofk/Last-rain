@@ -1,0 +1,209 @@
+class_name Itens
+## Catálogo de itens, receitas e saque, e as contas de peso e alcance.
+
+## peso em quilos; comida e agua, de 0 a 100 (negativo dá sede); vida volta aos poucos; doenca em segundos;
+## sobra: o que fica depois de usar; usos: nas armas, golpes certeiros até quebrar.
+## arma: os mesmos campos do SOCO, mais alvos (quantos pega de uma vez), folego e ponta (estocada).
+const ITENS := {
+	feijao = { nome = "Feijão em lata", tipo = "comida", peso = 0.5, comida = 34, agua = 4 },
+	sardinha = { nome = "Sardinha em lata", tipo = "comida", peso = 0.2, comida = 20, agua = -5 },
+	pao = { nome = "Pão amanhecido", tipo = "comida", peso = 0.3, comida = 22, agua = -4 },
+	biscoito = { nome = "Biscoito", tipo = "comida", peso = 0.1, comida = 10, agua = -3 },
+	chocolate = { nome = "Chocolate", tipo = "comida", peso = 0.1, comida = 14 },
+	amendoim = { nome = "Pasta de amendoim", tipo = "comida", peso = 0.4, comida = 14, agua = -3, usos = 3 },
+	maca = { nome = "Maçã", tipo = "comida", peso = 0.2, comida = 10, agua = 6 },
+	banana = { nome = "Banana", tipo = "comida", peso = 0.2, comida = 12, agua = 3 },
+	cenoura = { nome = "Cenoura", tipo = "comida", peso = 0.1, comida = 8, agua = 3 },
+	milho = { nome = "Milho", tipo = "comida", peso = 0.3, comida = 14, agua = 2 },
+	cogumelo = { nome = "Cogumelo", tipo = "comida", peso = 0.1, comida = 7, agua = 1 },
+	agua = { nome = "Garrafa de água", tipo = "bebida", peso = 0.6, agua = 40, sobra = "garrafa" },
+	agua_suja = { nome = "Água da torneira", tipo = "bebida", peso = 0.6, agua = 40, doenca = 40, sobra = "garrafa", nota = "Adoece. Ferva antes de beber." },
+	refrigerante = { nome = "Refrigerante", tipo = "bebida", peso = 0.35, agua = 22, comida = 4 },
+	leite = { nome = "Leite em caixa", tipo = "bebida", peso = 1, agua = 28, comida = 12 },
+	pano = { nome = "Tira de pano", tipo = "cura", peso = 0.1, vida = 6, nota = "Estanca o sangue." },
+	curativo = { nome = "Curativo", tipo = "cura", peso = 0.1, vida = 22, nota = "Estanca o sangue." },
+	kit = { nome = "Kit de primeiros socorros", tipo = "cura", peso = 1, vida = 45, usos = 3, nota = "Estanca o sangue." },
+	faca = { nome = "Faca", tipo = "arma", peso = 0.3, usos = 25, arma = { dano = 34, alcance = 1.45, intervalo = 0.55, folego = 3, meia_abertura = 0.7, atraso = 0.2, empurrao = 0.2, quebra = 15, alvos = 1, ponta = true } },
+	martelo = { nome = "Martelo", tipo = "arma", peso = 0.9, usos = 45, arma = { dano = 32, alcance = 1.55, intervalo = 0.65, folego = 4, meia_abertura = 0.95, atraso = 0.28, empurrao = 0.5, quebra = 25, alvos = 1 } },
+	frigideira = { nome = "Frigideira", tipo = "arma", peso = 1.2, usos = 40, arma = { dano = 28, alcance = 1.55, intervalo = 0.7, folego = 4, meia_abertura = 0.95, atraso = 0.28, empurrao = 0.9, quebra = 25, alvos = 1 } },
+	rolo = { nome = "Rolo de massa", tipo = "arma", peso = 0.6, usos = 22, arma = { dano = 26, alcance = 1.55, intervalo = 0.6, folego = 4, meia_abertura = 0.95, atraso = 0.28, empurrao = 0.5, quebra = 25, alvos = 1 } },
+	violao = { nome = "Violão", tipo = "arma", peso = 1.8, usos = 8, arma = { dano = 42, alcance = 1.9, intervalo = 0.95, folego = 7, meia_abertura = 0.95, atraso = 0.35, empurrao = 1.2, quebra = 25, alvos = 2 } },
+	enxada = { nome = "Enxada", tipo = "arma", peso = 1.7, usos = 32, arma = { dano = 40, alcance = 1.95, intervalo = 0.9, folego = 6, meia_abertura = 0.95, atraso = 0.34, empurrao = 0.5, quebra = 25, alvos = 2 } },
+	pa = { nome = "Pá", tipo = "arma", peso = 1.8, usos = 38, arma = { dano = 42, alcance = 1.95, intervalo = 0.95, folego = 6, meia_abertura = 0.95, atraso = 0.35, empurrao = 0.9, quebra = 25, alvos = 2 } },
+	machado = { nome = "Machado", tipo = "arma", peso = 2, usos = 45, arma = { dano = 60, alcance = 1.8, intervalo = 0.95, folego = 7, meia_abertura = 0.95, atraso = 0.35, empurrao = 0.5, quebra = 50, alvos = 1 } },
+	taco = { nome = "Taco com arame", tipo = "arma", peso = 1.4, usos = 30, arma = { dano = 46, alcance = 1.8, intervalo = 0.8, folego = 5, meia_abertura = 0.95, atraso = 0.32, empurrao = 0.8, quebra = 25, alvos = 2 } },
+	serra = { nome = "Taco com serra", tipo = "arma", peso = 2.2, usos = 26, arma = { dano = 62, alcance = 1.85, intervalo = 0.95, folego = 7, meia_abertura = 0.95, atraso = 0.35, empurrao = 0.5, quebra = 35, alvos = 2 } },
+	lanca = { nome = "Lança improvisada", tipo = "arma", peso = 1.3, usos = 16, arma = { dano = 50, alcance = 2.3, intervalo = 0.8, folego = 5, meia_abertura = 0.5, atraso = 0.25, empurrao = 0.5, quebra = 15, alvos = 1, ponta = true } },
+	garrafa = { nome = "Garrafa vazia", tipo = "material", peso = 0.1 },
+	madeira = { nome = "Madeira", tipo = "material", peso = 1.2 },
+	sucata = { nome = "Sucata de metal", tipo = "material", peso = 0.9 },
+	mochila = { nome = "Mochila", tipo = "mochila", peso = 0.8, nota = "Aumenta em 6 kg o que se carrega." },
+}
+
+## perto: peças do mapa que precisam estar ao lado.
+const RECEITAS := [
+	{ id = "encher", nome = "Encher na torneira", usa = { garrafa = 1 }, faz = "agua_suja", perto = ["pia", "lavatorio", "banheira"], onde = "ao lado de uma pia ou banheira", segundos = 2 },
+	{ id = "ferver", nome = "Ferver a água", usa = { agua_suja = 1 }, faz = "agua", perto = ["fogueira", "fogao"], onde = "ao lado de um fogão ou fogueira", segundos = 5 },
+	{ id = "curativo", nome = "Fazer curativo", usa = { pano = 2 }, faz = "curativo", segundos = 3 },
+	{ id = "lanca", nome = "Montar lança", usa = { madeira = 1, faca = 1, pano = 1 }, faz = "lanca", segundos = 4 },
+	{ id = "serra", nome = "Montar taco com serra", usa = { madeira = 1, sucata = 2, pano = 1 }, faz = "serra", segundos = 5 },
+]
+
+## Quanto maior o número, mais comum. As chaves são o "tabela_de_saque" das peças no Tiled. vazio: chance de não ter nada.
+const SAQUE := {
+	cozinha = { vazio = 0.15, de = 1, ate = 4, itens = { feijao = 7, sardinha = 6, pao = 4, biscoito = 5, amendoim = 2, maca = 4, banana = 3, cenoura = 3, leite = 3, refrigerante = 4, agua = 6, garrafa = 4, faca = 2, frigideira = 2, rolo = 2, pano = 2 } },
+	quarto = { vazio = 0.3, de = 1, ate = 3, itens = { pano = 9, chocolate = 3, biscoito = 2, curativo = 2, mochila = 2, violao = 1.2, agua = 2, taco = 0.6 } },
+	sala = { vazio = 0.35, de = 1, ate = 2, itens = { biscoito = 4, chocolate = 4, refrigerante = 4, pano = 4, violao = 1.5, garrafa = 2, taco = 0.6 } },
+	banheiro = { vazio = 0.2, de = 1, ate = 3, itens = { curativo = 7, pano = 6, kit = 1.5, garrafa = 2 } },
+	lavanderia = { vazio = 0.25, de = 1, ate = 3, itens = { pano = 10, garrafa = 3, martelo = 1 } },
+	galpao = { vazio = 0.25, de = 1, ate = 3, itens = { madeira = 6, sucata = 6, pano = 3, martelo = 1.5, enxada = 1.2, pa = 1.2, garrafa = 3, feijao = 2, agua = 1.5 } },
+	ferramentas = { vazio = 0, de = 2, ate = 4, itens = { martelo = 4, sucata = 6, madeira = 5, pa = 2, enxada = 2, machado = 1.2, pano = 3, serra = 0.6 } },
+	lenha = { vazio = 0, de = 2, ate = 4, itens = { madeira = 10, machado = 1, cogumelo = 2 } },
+	acampamento = { vazio = 0, de = 3, ate = 5, itens = { agua = 5, feijao = 5, sardinha = 4, chocolate = 3, curativo = 3, mochila = 2.5, faca = 2.5, machado = 1.5, kit = 1 } },
+	carro = { vazio = 0.35, de = 1, ate = 3, itens = { agua = 4, refrigerante = 4, biscoito = 4, pano = 4, kit = 1.5, sucata = 4, martelo = 1.5, taco = 1, mochila = 1 } },
+	lixo = { vazio = 0.3, de = 1, ate = 3, itens = { garrafa = 9, sucata = 6, pano = 4, sardinha = 2, madeira = 3 } },
+	bolsos = { vazio = 0.7, de = 1, ate = 1, itens = { pano = 6, biscoito = 3, chocolate = 2, garrafa = 2, curativo = 1.5, faca = 0.8, sucata = 2 } },
+}
+
+## O que cada um traz no bolso ao entrar no mundo.
+const COMECO := {
+	dandara = ["agua", "biscoito", "curativo", "curativo"],
+	tonho = ["agua", "biscoito", "martelo"],
+	jade = ["agua", "chocolate", "mochila"],
+	caio = ["agua", "biscoito", "sucata", "faca"],
+}
+
+
+const NOME_MOVEL := {
+	caixa = "Caixa",
+	criado = "Criado-mudo",
+	armario = "Armário",
+	estante = "Estante",
+	geladeira = "Geladeira",
+	fogao = "Fogão",
+	pia = "Pia",
+	balcao = "Balcão",
+	lavatorio = "Lavatório",
+	lavadora = "Lavadora",
+	secadora = "Secadora",
+	carro = "Carro",
+	lixeira = "Lixeira",
+	barraca = "Barraca",
+	barril = "Barril",
+	caixote = "Caixote",
+	bancada = "Bancada",
+	lenha = "Pilha de lenha",
+}
+
+const ALCANCE := 1.6
+
+## Móvel com tabela de saque. "blocos": todos os que ele ocupa.
+class Recipiente:
+	var bloco: int
+	var x: int
+	var z: int
+	var tipo: String
+	var tabela: String
+	var blocos := PackedInt32Array()
+
+static func sortear(tabela: String, sorte: Callable = randf) -> Array[String]:
+	var r: Array[String] = []
+	var t: Dictionary = SAQUE.get(tabela, {})
+	if t.is_empty() or sorte.call() < t.vazio:
+		return r
+	var total := 0.0
+	for p: float in t.itens.values():
+		total += p
+	for i in int(t.de) + floori(sorte.call() * (t.ate - t.de + 1)):
+		var n: float = sorte.call() * total
+		for id: String in t.itens:
+			n -= t.itens[id]
+			if n < 0:
+				r.append(id)
+				break
+	return r
+
+static func usos(tipo: String) -> int:
+	return ITENS[tipo].get("usos", 1)
+
+static func arma(tipo: String) -> Dictionary:
+	return ITENS[tipo].get("arma", {}) if ITENS.has(tipo) else {}
+
+## "tipos": nomes dos itens carregados.
+static func peso(tipos: Array) -> float:
+	var s := 0.0
+	for t: String in tipos:
+		s += ITENS[t].peso
+	return snappedf(s, 0.01)
+
+## Uma mochila só: a segunda não soma.
+static func carga(p: Dictionary, tipos: Array) -> float:
+	return p.carga + (6.0 if "mochila" in tipos else 0.0)
+
+## Os blocos "resto" encostados fazem parte do móvel.
+static func recipientes(m: Mapa) -> Array[Recipiente]:
+	var l: Array[Recipiente] = []
+	var camada: PackedInt32Array = m.camadas.moveis
+	for bloco in camada.size():
+		if not camada[bloco]:
+			continue
+		var p: Dictionary = m.pecas[camada[bloco]]
+		if p.interacao != "vasculhar" or p.tabela_de_saque == "":
+			continue
+		var r := Recipiente.new()
+		r.bloco = bloco
+		r.x = bloco % m.largura
+		r.z = bloco / m.largura
+		r.tipo = p.tipo
+		r.tabela = p.tabela_de_saque
+		r.blocos.append(bloco)
+		var i := 0
+		while i < r.blocos.size():
+			for d: int in [1, -1, m.largura, -m.largura]:
+				var b := r.blocos[i] + d
+				var bx := posmod(b, m.largura)
+				var bz := floori(float(b) / m.largura)
+				if bx >= r.x and bz >= r.z and bx < r.x + 4 and bz < r.z + 4 and m.tipo("moveis", bx, bz) == "resto" and not b in r.blocos:
+					r.blocos.append(b)
+			i += 1
+		l.append(r)
+	return l
+
+## Centro do bloco mais próximo do móvel, ou Vector2.INF se há parede no meio ou está longe demais.
+static func alcanca_movel(m: Mapa, blocos: PackedInt32Array, x: float, z: float) -> Vector2:
+	var melhor := Vector2.INF
+	var menor := INF
+	for b in blocos:
+		var bx := b % m.largura
+		var bz := b / m.largura
+		var d := Vector2(maxf(maxf(bx - x, 0.0), x - bx - 1), maxf(maxf(bz - z, 0.0), z - bz - 1)).length()
+		if d <= 0.95 and d < menor and m.visao_livre(x, z, bx + 0.5, bz + 0.5):
+			menor = d
+			melhor = Vector2(bx + 0.5, bz + 0.5)
+	return melhor
+
+## { r, nota } do móvel mais à mão, ou {}.
+static func recipiente_perto(m: Mapa, lista: Array[Recipiente], x: float, z: float, direcao: float) -> Dictionary:
+	var melhor := {}
+	for r in lista:
+		if absf(r.x - x) > 6 or absf(r.z - z) > 6:
+			continue
+		var a := alcanca_movel(m, r.blocos, x, z)
+		if a == Vector2.INF:
+			continue
+		var nota := Movel.nota(a.x - x, a.y - z, direcao)
+		if melhor.is_empty() or nota < melhor.nota:
+			melhor = { r = r, nota = nota }
+	return melhor
+
+## Há uma destas peças ao lado?
+static func perto_de_peca(m: Mapa, tipos: Array, x: float, z: float) -> bool:
+	for bz in range(floori(z) - 2, floori(z) + 3):
+		for bx in range(floori(x) - 2, floori(x) + 3):
+			if m.tipo("moveis", bx, bz) in tipos and alcanca_movel(m, PackedInt32Array([bz * m.largura + bx]), x, z) != Vector2.INF:
+				return true
+	return false
+
+## Item no chão: perto e sem parede no meio.
+static func alcanca_chao(m: Mapa, ix: float, iz: float, x: float, z: float) -> bool:
+	return Vector2(ix - x, iz - z).length() <= ALCANCE and m.visao_livre(x, z, ix, iz)

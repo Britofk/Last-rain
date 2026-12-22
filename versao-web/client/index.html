@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Última Chuva</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2C22 12 26 16 26 21a10 10 0 0 1-20 0C6 16 10 12 16 2Z' fill='%23e8b93c'/></svg>" />
+  </head>
+  <body>
+    <canvas id="tela" aria-label="Mundo do jogo"></canvas>
+    <div id="nomes" aria-hidden="true"></div>
+
+    <main id="menu">
+      <header>
+        <h1>Última Chuva</h1>
+        <p>Choveu dezenove dias sem parar no Vale do Calado. Depois, o silêncio.</p>
+      </header>
+      <form id="entrada" novalidate>
+        <fieldset>
+          <legend>Quem é você?</legend>
+          <div id="cartas"></div>
+        </fieldset>
+        <div class="linha">
+          <label>Nome <input id="nome" maxlength="16" autocomplete="off" placeholder="Como te chamam" /></label>
+          <label>Código do mundo <input id="codigo" maxlength="5" autocomplete="off" spellcheck="false" placeholder="Só para entrar" /></label>
+        </div>
+        <p id="aviso" role="alert"></p>
+        <div class="linha acoes">
+          <button type="submit" id="entrar">Entrar no mundo</button>
+          <button type="button" id="criar">Criar um mundo</button>
+        </div>
+      </form>
+    </main>
+
+    <section id="jogo" hidden>
+      <div id="sala">
+        <span class="rotulo">Código</span>
+        <strong id="sala-codigo"></strong>
+        <button type="button" id="copiar">Copiar link</button>
+        <button type="button" id="som">Desligar som</button>
+        <label id="volume-rotulo"><span class="rotulo">Volume</span><input id="volume" type="range" min="0" max="100" step="5" /></label>
+        <button type="button" id="sair">Sair</button>
+      </div>
+      <ul id="lista"></ul>
+      <p id="teclas"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andar <kbd>Shift</kbd> correr <kbd>C</kbd> agachar <kbd>Espaço</kbd> pular <kbd>Espaço 2×</kbd> esquivar <kbd>E</kbd> abrir e vasculhar <kbd>Tab</kbd> mochila <kbd>R</kbd> trocar arma <kbd>Clique</kbd> bater <kbd>Roda</kbd> zoom, segure e arraste para ver o mapa</p>
+      <ul id="dicas"></ul>
+      <div id="tarefa" hidden><span></span><div><i></i></div></div>
+      <aside id="mochila" aria-label="Mochila" hidden></aside>
+      <div id="corpo">
+      <ul id="estados" role="status"></ul>
+      <div id="comida" class="medidor" role="meter" aria-label="Comida" aria-valuemin="0"><span class="rotulo">Comida</span><div><i></i></div><b></b></div>
+      <div id="agua" class="medidor" role="meter" aria-label="Água" aria-valuemin="0"><span class="rotulo">Água</span><div><i></i></div><b></b></div>
+      <div id="folego" class="medidor" role="meter" aria-label="Fôlego" aria-valuemin="0"><span class="rotulo">Fôlego</span><div><i></i></div><b></b></div>
+      <div id="vida" class="medidor" role="meter" aria-label="Vida" aria-valuemin="0"><span class="rotulo">Vida</span><div><i></i></div><b></b></div>
+      </div>
+      <div id="dor" aria-hidden="true"></div>
+      <section id="morte" role="dialog" aria-labelledby="morte-titulo" hidden>
+        <h2 id="morte-titulo"></h2>
+        <p id="morte-texto"></p>
+        <div id="morte-cartas"></div>
+      </section>
+      <p id="conexao" role="status" hidden></p>
+    </section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

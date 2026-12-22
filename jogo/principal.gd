@@ -1,0 +1,115 @@
+extends Node3D
+## Começo de tudo: carrega o vale, mostra o menu e abre a partida.
+## "-- --servidor" abre só o servidor, sem janela nem personagem (use com --headless).
+
+var _palco: Palco
+var _cenario: Cenario
+var _entrada: Entrada
+var _som: Som
+var _fotos := Fotos.new()
+var _telas := CanvasLayer.new()
+var _menu: Menu
+var _hud: Hud
+var _partida: Partida
+
+func _ready() -> void:
+	if "--servidor" in OS.get_cmdline_user_args():
+		var erro := Rede.criar()
+		print(erro if erro else "Mundo aberto na porta %d (UDP). Código: %s" % [Regras.PORTA_PADRAO, Rede.codigo])
+		if erro:
+			get_tree().quit(1)
+		return
+	get_tree().auto_accept_quit = false # avisa os outros antes de fechar
+	add_child(_telas)
+	var espera := Estilo.texto("Carregando o vale…", 22, Estilo.BRUMA, "600")
+	espera.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_telas.add_child(espera)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_palco = Palco.new()
+	add_child(_palco)
+	await _fotos.tirar(self)
+	_cenario = Cenario.new()
+	_cenario.montar(Mapa.carregar(), Geo.ler_modelos("objetos"), Palco.PARA_SOL, Palco.PARA_CAMERA)
+	add_child(_cenario)
+	_som = Som.new()
+	add_child(_som)
+	_entrada = Entrada.new()
+	add_child(_entrada)
+	_entrada.zoom.connect(_palco.zoom)
+	_entrada.arrastar.connect(_palco.arrastar)
+	_entrada.mudo.connect(func() -> void: _hud.alternar_som())
+	Rede.entrou.connect(_jogar)
+	Rede.soube.connect(_soube)
+	Rede.recusou.connect(func(motivo: String) -> void: _menu.avisar(motivo))
+	Rede.terminou.connect(_voltar)
+	Rede.conexao_caiu.connect(func() -> void: _hud.sem_conexao(true))
+	Rede.conexao_voltou.connect(func() -> void: _hud.sem_conexao(false))
+	_menu = Menu.new()
+	_menu.montar(_fotos.retratos)
+	_menu.criar.connect(_criar)
+	_menu.entrar.connect(func(codigo: String, nome: String, personagem: String) -> void: Rede.ligar(codigo, Rede.entrar.bind(nome, personagem)))
+	_menu.conferir.connect(func(codigo: String) -> void: Rede.ligar(codigo, Rede.consultar))
+	_telas.add_child(_menu)
+	espera.queue_free()
+
+func _criar(nome: String, personagem: String) -> void:
+	var erro := Rede.criar()
+	if erro:
+		_menu.avisar(erro)
+	else:
+		Rede.entrar(nome, personagem)
+
+func _soube(ocupados: Array, quantos: int) -> void:
+	_menu.ocupados(ocupados)
+	_menu.avisar("Este mundo já tem quatro jogadores." if quantos >= Regras.MAX_JOGADORES else "")
+
+func _jogar() -> void:
+	_menu.esperar(false)
+	_menu.avisar("")
+	_menu.hide()
+	_hud = Hud.new()
+	_hud.montar(_fotos.retratos, _fotos.icones, _som, Rede.codigo)
+	_hud.sair.connect(func() -> void:
+		Rede.sair()
+		_voltar(""))
+	_hud.renascer.connect(func(personagem: String) -> void: Rede.pedir("renascer", { personagem = personagem }))
+	_telas.add_child(_hud)
+	_palco.soltar()
+	_entrada.agachado = false
+	_entrada.ligada = true
+	get_viewport().gui_release_focus()
+	_partida = Partida.new()
+	_partida.palco = _palco
+	_partida.cenario = _cenario
+	_partida.entrada = _entrada
+	_partida.som = _som
+	_partida.hud = _hud
+	add_child(_partida)
+
+func _voltar(motivo: String) -> void:
+	if not _partida:
+		return
+	_partida.queue_free()
+	_hud.queue_free()
+	_partida = null
+	_entrada.ligada = false
+	_palco.soltar()
+	for bloco: int in _cenario.esquadrias.pecas:
+		_cenario.mudar_objeto(bloco, 0)
+	_som.fundo("mata", 0)
+	_som.fundo("agua", 0)
+	_menu.show()
+	_menu.ocupados([])
+	_menu.avisar(motivo)
+
+func _process(dt: float) -> void:
+	if _cenario and not _partida: # passeio atrás do menu
+		_palco.mirar(26 + sin(Rede.agora() / 14) * 6, 28, false)
+		_cenario.atualizar(Vector2(26, 28), Vector2(26, 28))
+		_palco.atualizar(minf(dt, 0.1))
+
+func _notification(o_que: int) -> void:
+	if o_que == NOTIFICATION_WM_CLOSE_REQUEST:
+		await Rede.sair()
+		get_tree().quit()

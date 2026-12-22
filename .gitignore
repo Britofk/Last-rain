@@ -1,0 +1,10 @@
+.godot/
+*.tmp
+*.log
+exportado/
+node_modules/
+versao-web/client/dist/
+versao-web/saves/
+.claude/settings.local.json
+# Vozes sem licença formal para redistribuir (docs/licencas.md)
+ZombieSFX*.wav
