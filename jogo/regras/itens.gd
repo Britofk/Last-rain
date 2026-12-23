@@ -89,7 +89,7 @@ const SAQUE := {
 
 ## O que cada um traz no bolso ao entrar no mundo.
 const COMECO := {
-	dandara = ["agua", "biscoito", "curativo", "curativo", "faca"],
+	dandara = ["agua", "biscoito", "curativo", "curativo", "arco", "flecha", "flecha", "flecha", "flecha", "flecha", "flecha", "flecha", "flecha"],
 	caio = ["agua", "biscoito", "martelo", "pregos", "lanterna"],
 }
 
