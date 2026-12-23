@@ -23,6 +23,7 @@ Usamos as **regras** como referência. Nomes, mapa, arte, sons e textos são nos
 | Vasculhar móveis leva tempo e o saque depende do cômodo | Cozinha tem comida, banheiro tem curativo, bancada tem ferramenta. 1,6 s para abrir. |
 | Inventário por peso, mochilas | 15 kg (Dandara 11), mais 6 com mochila. |
 | Armas improvisadas gastam e quebram | 11 armas; cada golpe certeiro gasta uma. |
+| Mirar parado acerta mais; o tiro chama os zumbis | Arco com força, besta, pistola, espingarda e rifle; a mira firma com o tempo, o arco é quase mudo e o tiro atrai de longe. |
 | Fome e sede, com efeito no corpo | Ver `CORPO` em `jogo/regras/regras.gd`. |
 | Bem alimentado, o corpo se recupera | Comida e água acima de 50. |
 | Água contaminada, ferver | Torneira adoece; fogão ou fogueira purifica. |
@@ -40,7 +41,7 @@ Usamos as **regras** como referência. Nomes, mapa, arte, sons e textos são nos
 
 | No Project Zomboid | Quando entra |
 | --- | --- |
-| Armas de fogo, golpe próprio no zumbi caído | Etapa de combate |
+| Golpe próprio no zumbi caído | Etapa de combate |
 | Comida que estraga, saque que reaparece, peso atrasando o passo | A decidir |
 | Sono, frio, humor | Etapa de sobrevivência |
 | Ferimento por parte do corpo, infecção pela mordida | Etapa de sobrevivência |
