@@ -9,6 +9,7 @@ const NIVEL := {
 	passo_grama = 0.3, passo_terra = 0.28, passo_rua = 0.28, passo_casa = 0.3, passo_moita = 0.34, pulo = 0.3, pouso = 0.34, queda = 0.4, apoio = 0.34, pano = 0.3, deslize = 0.42,
 	soco = 0.3, acerto = 0.45, mordida = 0.4, vidro = 0.6, cacos = 0.36, porta_abre = 0.36, porta_fecha = 0.4, janela = 0.3, batida = 0.42, arromba = 0.6, abre_movel = 0.3, pega = 0.2, garrafa = 0.24, come = 0.24, quebra_arma = 0.4, mata = 0.16, agua = 0.22,
 	chuva = 0.2, grilos = 0.1, trovao = 0.3, martelo = 0.36, lanterna = 0.2,
+	arco_puxa = 0.24, arco_solta = 0.4, besta = 0.42, besta_arma = 0.3, flecha_crava = 0.34, tiro_pistola = 0.5, tiro_espingarda = 0.56, tiro_rifle = 0.58, recarrega = 0.3, cartucho = 0.28, bomba = 0.32, vazio = 0.26, gole = 0.3,
 }
 ## Mínimo de segundos entre duas vozes de Ocos do mesmo tipo, para um bando não virar gritaria.
 const RESPIRO := { oco_geme = 2.2, oco_nota = 1.5, oco_ataca = 0.7, oco_dor = 0.35 }

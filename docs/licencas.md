@@ -2,7 +2,7 @@
 
 | Material | Autor | Licença | Origem | Onde está |
 | --- | --- | --- | --- | --- |
-| Personagens Lis, Matt, Sam e Shaun, e dois zumbis (Zombie Apocalypse Kit) | Quaternius | CC0 1.0 | https://quaternius.com/packs/zombieapocalypsekit.html | `versao-web/assets/originais/zombie-kit`, `arte/modelos` |
+| Personagens Dandara (corpo Sam) e Caio (corpo Matt), e dois zumbis (Zombie Apocalypse Kit) | Quaternius | CC0 1.0 | https://quaternius.com/packs/zombieapocalypsekit.html | `versao-web/assets/originais/zombie-kit`, `arte/modelos` |
 | Árvores, arbustos, capim, flores e pedras (Stylized Nature MegaKit) | Quaternius | CC0 1.0 | https://quaternius.com/packs/stylizednaturemegakit.html | `versao-web/assets/originais/natureza`, `arte/modelos/natureza.glb` |
 | Texturas painted_plaster_wall, weathered_brown_planks, wood_floor_worn, asphalt_02, dirt_floor e leafy_grass | Poly Haven | CC0 1.0 | https://polyhaven.com/textures | `versao-web/assets/originais/texturas`, `arte/texturas` |
 | Animações de agachar, rolar, mexer e dos zumbis (Universal Animation Library 1) | Quaternius | CC0 1.0 | https://quaternius.com/packs/universalanimationlibrary.html | `versao-web/assets/originais/animacoes`, dentro dos modelos dos personagens |
@@ -35,6 +35,14 @@
 | Chuva (`chuva_ylmir_2.ogg`) | Ylmir, em OpenGameArt | CC0 1.0 | https://opengameart.org/content/rain-loopable | `versao-web/assets/originais/sons`, `arte/sons/chuva_0.ogg` |
 | Grilos (`crickets_1.mp3`) | Wolfgang_, em OpenGameArt | CC0 1.0 | https://opengameart.org/content/crickets-ambient-noise-loopable | `versao-web/assets/originais/sons`, `arte/sons/grilos_0.ogg` |
 | Trovão e botão da lanterna (100 CC0 SFX 2) | rubberduck, em OpenGameArt | CC0 1.0 | https://opengameart.org/content/100-cc0-sfx-2 | `versao-web/assets/originais/sons`, `arte/sons` |
+| Arco, flecha e colher | Quaternius | CC0 1.0 | https://poly.pizza/m/QnpqjLSKFU, https://poly.pizza/m/Rt48KEPDGt, https://poly.pizza/m/eqvrf6TrB6 | `versao-web/assets/originais/tiro`, `arte/modelos/itens.glb` |
+| Cartucho e munição de pistola e rifle | CreativeTrio | CC0 1.0 | https://poly.pizza/m/Kh2hNjWMXA, https://poly.pizza/m/btpe2U9ODn, https://poly.pizza/m/3OsqMhlfd7 | `versao-web/assets/originais/tiro`, `arte/modelos/itens.glb` |
+| Besta (Adventurers Character Pack) | Kay Lousberg | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | `versao-web/assets/originais/tiro`, `arte/modelos/itens.glb` |
+| Pistola, espingarda e rifle (Zombie Apocalypse Kit) | Quaternius | CC0 1.0 | https://quaternius.com/packs/zombieapocalypsekit.html | `versao-web/assets/originais/zombie-kit`, `arte/modelos/itens.glb` |
+| Arco e besta (Medieval Sound Effects: Weapon Textures) | Ben Jaszczak e Brian Nelson, em OpenGameArt | CC0 1.0 | https://opengameart.org/content/medieval-sound-effects-weapon-textures | `versao-web/assets/originais/sons/tiro`, `arte/sons` |
+| Tiros (Gunshot Sounds) | raassh, em OpenGameArt | CC0 1.0 | https://opengameart.org/content/gunshot-sounds | `versao-web/assets/originais/sons/tiro`, `arte/sons` |
+| Recarga | StarNinjas e zer0sol, em OpenGameArt | CC0 1.0 | https://opengameart.org/content/2-gun-reloads, https://opengameart.org/content/handgun-reload-sound-effect, https://opengameart.org/content/shotgun-reload-sound-effects | `versao-web/assets/originais/sons/tiro`, `arte/sons` |
+| Goles (Liquid, Bottle, Drink Set) | qubodup, em OpenGameArt | CC0 1.0 | https://opengameart.org/content/liquid-bottle-drink-set | `versao-web/assets/originais/sons/tiro`, `arte/sons` |
 | Relevo das ondas (`waternormals.jpg`) | autores do three.js | MIT | https://github.com/mrdoob/three.js | `versao-web/assets/originais/texturas`, `arte/texturas/agua_n.webp` |
 | Godot Engine 4.8 | Juan Linietsky, Ariel Manzur e colaboradores | MIT | https://godotengine.org | programa que roda o jogo |
 | Three.js (só na versão web) | autores do three.js | MIT | https://threejs.org | pacote npm |
@@ -49,7 +57,7 @@
 
 **Vozes do Rubber Ducky Games:** as gravações originais não vão para o repositório público, só as versões editadas em `arte/sons`. Para refazer os sons, baixe-as da página acima para `versao-web/assets/originais/sons`. antes de vender o jogo, pedir a confirmação por escrito ou trocar por outras.
 
-**Alterações feitas** (tudo em `versao-web/assets/preparar.mjs` e `versao-web/assets/para-godot.mjs`): conversão para `.glb` comprimido, menos triângulos, armas separadas dos personagens e golpes espelhados para a mão direita, animações não usadas removidas, braço esquerdo com o movimento espelhado do direito, arbusto vermelho trocado pela folha verde das árvores, brilho das texturas igualado.
+**Alterações feitas** (tudo em `versao-web/assets/preparar.mjs` e `versao-web/assets/para-godot.mjs`): conversão para `.glb` comprimido, menos triângulos, armas separadas dos personagens e golpes espelhados para a mão direita, animações não usadas removidas, braço esquerdo com o movimento espelhado do direito, arbusto vermelho trocado pela folha verde das árvores, brilho das texturas igualado, roupas da Dandara e do Caio recoloridas e sem algumas peças (`versao-web/assets/visual.mjs`).
 
 **Origem dos outros arquivos:** os kits do Kenney e do Kay Lousberg vieram de cópias em OpenGameArt e no GitHub, com o arquivo de licença CC0 junto quando havia. Nos sons marcados só como "autores em OpenGameArt" falta anotar o nome de quem fez e a página exata; a licença CC0 não exige crédito, mas isso deve ser completado antes de vender o jogo.
 

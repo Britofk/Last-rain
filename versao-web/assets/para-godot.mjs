@@ -6,11 +6,12 @@ import { dequantize } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
 import sharp from "sharp";
 
+// Os quatro corpos originais só são usados pela versão web antiga.
 const de = new URL("../client/public/modelos/", import.meta.url), para = new URL("../../arte/modelos/", import.meta.url);
 mkdirSync(para, { recursive: true });
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
-await Promise.all(readdirSync(de).filter((n) => n.endsWith(".glb")).map(async (n) => {
+await Promise.all(readdirSync(de).filter((n) => n.endsWith(".glb") && !/^(Lis|Matt|Sam|Shaun)\./.test(n)).map(async (n) => {
   const d = await io.read(decodeURIComponent(new URL(n, de).pathname).replace(/^\/([A-Z]:)/, "$1"));
   await d.transform(dequantize());
   // Pesos e ossos não passam pelo dequantize de posições; as animações também voltam a números comuns.

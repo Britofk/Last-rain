@@ -1,4 +1,11 @@
-; Configuração do projeto. Prefira mudar pelo editor do Godot (Projeto > Configurações do Projeto).
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
 
 [application]
@@ -24,21 +31,17 @@ window/size/mode=2
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
-[gui]
-
-theme/default_font_multichannel_signed_distance_field=false
-
 [importer_defaults]
 
 texture={
-"mipmaps/generate": true,
-"detect_3d/compress_to": 0
+"detect_3d/compress_to": 0,
+"mipmaps/generate": true
 }
 scene={
 "gltf/embedded_image_handling": 3,
-"meshes/generate_lods": false,
 "meshes/create_shadow_meshes": false,
-"meshes/ensure_tangents": false
+"meshes/ensure_tangents": false,
+"meshes/generate_lods": false
 }
 
 [physics]
@@ -47,9 +50,8 @@ common/physics_ticks_per_second=20
 
 [rendering]
 
-anti_aliasing/quality/msaa_3d=2
-lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.106, 0.149, 0.145, 1)
 
 [shader_globals]

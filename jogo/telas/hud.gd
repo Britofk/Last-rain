@@ -6,9 +6,10 @@ signal sair
 signal renascer(personagem: String)
 
 const MEDIDORES := [["comida", "Comida", "#2b2a24", "#b98a4a"], ["agua", "Água", "#2b2a24", "#5b93a6"], ["folego", "Fôlego", "#26302c", "#7fa06a"], ["vida", "Vida", "#3a2422", "#b9483a"]]
-const TECLAS := [["W A S D", "andar"], ["Shift", "correr"], ["C", "agachar"], ["Espaço", "pular"], ["Espaço 2×", "esquivar"], ["E", "abrir e vasculhar"], ["Tab", "mochila"], ["R", "trocar arma"], ["L", "lanterna"], ["B", "pregar tábua"], ["X", "tirar tábua"], ["Clique", "bater"], ["Roda", "zoom, segure e arraste para ver o mapa"], ["F11", "tela cheia"]]
+const TECLAS := [["W A S D", "andar"], ["Shift", "correr"], ["C", "agachar"], ["Espaço", "pular"], ["Espaço 2×", "esquivar"], ["E", "abrir e vasculhar"], ["Tab", "mochila"], ["R", "trocar arma"], ["T", "recarregar"], ["F", "empurrar"], ["L", "lanterna"], ["B", "pregar tábua"], ["X", "tirar tábua"], ["Clique", "bater, ou segurar para mirar"], ["Roda", "zoom, segure e arraste para ver o mapa"], ["F11", "tela cheia"]]
 
 var mochila: Mochila
+var medidor := Medidor.new()
 var _retratos: Dictionary
 var _som: Som
 var _nomes := Control.new()
@@ -39,7 +40,9 @@ func montar(retratos: Dictionary, icones: Dictionary, som: Som, codigo: String) 
 	set_anchors_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_nomes.set_anchors_preset(PRESET_FULL_RECT)
+	_nomes.mouse_filter = MOUSE_FILTER_IGNORE # senão ela engole os cliques do jogo inteiro
 	add_child(_nomes)
+	add_child(medidor)
 	_montar_dor()
 	_topo(codigo)
 	_canto(_painel(_lista, Vector2(14, 8)), PRESET_TOP_RIGHT)
@@ -260,7 +263,13 @@ func corpo(j: Estado.Jogador) -> void:
 		e.append("Lanterna %d%%" % melhor)
 	if j.itens.has(j.mao):
 		var i: Estado.Item = j.itens[j.mao]
-		e.append("%s %d%%" % [Itens.ITENS[i.tipo].nome, roundi(100.0 * i.usos / Itens.usos(i.tipo))])
+		var a := Tiro.arma(i.tipo)
+		if a:
+			var sobra := 0
+			for k: Estado.Item in j.itens.values():
+				sobra += k.usos if k.tipo == a.municao else 0
+			e.append("%s %d/%d · %d" % [Itens.ITENS[i.tipo].nome, i.usos, a.pente, sobra] if a.has("pente") else "%s · %d flechas" % [Itens.ITENS[i.tipo].nome, sobra])
+		else: e.append("%s %d%%" % [Itens.ITENS[i.tipo].nome, roundi(100.0 * i.usos / Itens.usos(i.tipo))])
 	if not _mudou("estados", e):
 		return
 	Estilo.limpar(_estados)
@@ -307,7 +316,7 @@ func morte(j: Estado.Jogador, livres: Array) -> void:
 		_morte.modulate.a = 0
 		create_tween().tween_property(_morte, "modulate:a", 1.0, 1.2).set_delay(1)
 	_morte_titulo.text = Regras.personagem(j.personagem).nome + " morreu"
-	_morte_texto.text = "O corpo ainda está quente." if not j.virou else "O corpo se levantou e agora anda com os Ocos. Escolha quem continua." if livres else "O corpo se levantou. Não há mais ninguém livre neste mundo: espere um personagem ficar disponível."
+	_morte_texto.text = "O corpo ainda está quente." if not j.virou else "O corpo se levantou e agora anda com os Ocos. Escolha quem continua."
 	Estilo.limpar(_morte_cartas)
 	for id: String in livres:
 		var c := Estilo.carta(Regras.personagem(id), _retratos[id], false, func() -> void: renascer.emit(id))

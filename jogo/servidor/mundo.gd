@@ -52,11 +52,16 @@ class Controle:
 	var tarefa_fim := 0
 	## Raio do barulho que a tarefa faz a cada segundo.
 	var batuque := 0.0
+	## Tique em que começou a puxar a corda ou a firmar a mira; 0 sem mirar.
+	var mira_em := 0
+	## Último aviso de direção da mira.
+	var mirou_em := 0
 	func ocupado() -> bool:
 		return salto != null or travessia != null or esquiva != null
 
 var estado := Estado.new()
 var enxame: Enxame
+var tiros: Tiros
 var mapa: Mapa
 var terreno: Mapa
 ## Portas e janelas deste mundo, por bloco.
@@ -108,6 +113,10 @@ func _init(m: Mapa = null) -> void:
 	enxame.morder = _ferir
 	enxame.bater = _bater
 	enxame.morreu = _oco_morreu
+	tiros = Tiros.new(estado, terreno, enxame)
+	tiros.derrubar = _derrubar
+	tiros.vidro = _estilhacar
+	tiros.bater = func(x: float, z: float) -> void: enxame.barulho(x, z, Regras.BARULHO.andar)
 	enxame.povoar()
 	_muda_em = minutos + randf_range(3, 7) * 60
 	for i in mapa.camadas.moveis.size():
@@ -134,7 +143,7 @@ func _oco_morreu(id: String, x: float, z: float) -> void:
 	if not bolsos.has(id):
 		l = Itens.sortear("bolsos").map(func(t: String) -> Estado.Item: return Estado.novo_item(t))
 	bolsos.erase(id)
-	for i: Estado.Item in l:
+	for i: Estado.Item in l + tiros.soltar(id):
 		_derrubar(i, x, z)
 
 # ---------- entrada e saída ----------
@@ -158,8 +167,6 @@ func entrar(nome: Variant, id_personagem: Variant, dono := "") -> String:
 		return "!Escolha um personagem."
 	if estado.jogadores.size() >= Regras.MAX_JOGADORES:
 		return "!Este mundo já tem quatro jogadores."
-	if p.id in ocupados():
-		return "!%s já é de outra pessoa ou morreu neste mundo." % p.nome
 	var j := Estado.Jogador.new()
 	j.nome = _limpar_nome(nome)
 	if j.nome == "":
@@ -203,7 +210,7 @@ func _ficha(j: Estado.Jogador, c: Controle) -> Dictionary:
 	var f := { jogador = Estado.em_ficha(j), controle = {} }
 	for campo: String in CONTROLE_GUARDADO:
 		f.controle[campo] = c.get(campo)
-	f.jogador.merge({ y = 0.0, acao = Regras.Acao.PARADO, tarefa = 0, escondido = false }, true)
+	f.jogador.merge({ y = 0.0, acao = Regras.Acao.PARADO, tarefa = 0, escondido = false, mirando = false, forca = 0, usando = "" }, true)
 	if c.travessia: # no meio da cerca: vale o outro lado
 		f.jogador.x = c.travessia.x1
 		f.jogador.z = c.travessia.z1
@@ -248,17 +255,6 @@ func sair(id: String) -> void:
 	estado.jogadores.erase(id)
 	controles.erase(id)
 
-## Personagens em uso, guardados para quem saiu ou mortos. "dono": quem pergunta; o dele não conta.
-func ocupados(dono := "") -> Array:
-	var r := estado.mortos.duplicate()
-	for d: String in ausentes:
-		if d != dono:
-			r.append(ausentes[d].jogador.personagem)
-	for j: Estado.Jogador in estado.jogadores.values():
-		if j.vida and not j.personagem in r:
-			r.append(j.personagem)
-	return r
-
 func _vestir(j: Estado.Jogador, p: Dictionary) -> void:
 	var l := _lugar_livre()
 	j.x = l.x
@@ -280,6 +276,8 @@ func _vestir(j: Estado.Jogador, p: Dictionary) -> void:
 	j.itens.clear()
 	j.mao = ""
 	j.tarefa = 0
+	j.mirando = false
+	j.forca = 0
 	j.luz = false
 	for t: String in Itens.COMECO[p.id]:
 		j.itens[_chave()] = Estado.novo_item(t)
@@ -299,7 +297,7 @@ func _lugar_livre() -> Vector2:
 
 # ---------- pedidos dos jogadores ----------
 
-const PEDIDOS := ["mover", "pular", "esquivar", "atacar", "interagir", "vasculhar", "pegar", "largar", "usar", "fabricar", "renascer", "pregar", "despregar", "lanterna"]
+const PEDIDOS := ["mover", "pular", "esquivar", "atacar", "interagir", "vasculhar", "pegar", "largar", "usar", "fabricar", "renascer", "pregar", "despregar", "lanterna", "mirar", "baixar", "atirar", "recarregar"]
 
 ## Tudo o que vem de um jogador passa por aqui. Nada em "dados" é confiável.
 func receber(id: String, pedido: String, dados: Variant = null) -> void:
@@ -369,7 +367,8 @@ func _pedido_atacar(_id: String, j: Estado.Jogador, c: Controle, dados: Dictiona
 	var d: Variant = dados.get("direcao")
 	if (d is float or d is int) and is_finite(d):
 		j.direcao = wrapf(d, -PI, PI)
-	c.serie = (c.serie + 1) % 3 if tick - c.ultimo_golpe <= Regras.SOCO.sequencia * TPS else 0
+	var atira := not Tiro.arma(j.tipo_na_mao()).is_empty()
+	c.serie = 2 if atira else (c.serie + 1) % 3 if tick - c.ultimo_golpe <= Regras.SOCO.sequencia * TPS else 0
 	j.golpe = c.serie
 	j.golpes = (j.golpes + 1) & 255
 	var arma := Itens.arma(j.tipo_na_mao())
@@ -416,7 +415,8 @@ func _vasculhou(c: Controle, r: Itens.Recipiente) -> void:
 		return
 	var novo := Estado.Recipiente.new()
 	for t in Itens.sortear(r.tabela):
-		novo.itens[_chave()] = Estado.novo_item(t)
+		var pente: int = Tiro.arma(t).get("pente", 0)
+		novo.itens[_chave()] = Estado.novo_item(t, randi_range(0, pente) if pente else -1) # arma achada raramente está cheia
 	estado.recipientes[r.bloco] = novo
 
 ## Do móvel (ou do chão, sem "bloco") para a mochila; sem "item", tudo.
@@ -469,9 +469,11 @@ func _pedido_usar(_id: String, j: Estado.Jogador, c: Controle, dados: Dictionary
 		return
 	var id: String = dados.item
 	match Itens.ITENS[i.tipo].tipo:
-		"arma": j.mao = "" if j.mao == id else id
-		"comida": _comecar(j, c, Regras.Tarefa.COMER, Regras.DEMORA.comer, _usou.bind(j, c, id, i))
-		"bebida": _comecar(j, c, Regras.Tarefa.BEBER, Regras.DEMORA.beber, _usou.bind(j, c, id, i))
+		"arma", "tiro":
+			_parar(j, c)
+			j.mao = "" if j.mao == id else id
+		"comida": _consumir(j, c, Regras.Tarefa.COMER, Regras.DEMORA.comer, id, i)
+		"bebida": _consumir(j, c, Regras.Tarefa.BEBER, Regras.DEMORA.beber, id, i)
 		"cura":
 			if j.vida < j.vida_maxima or c.sangra: # não gasta curativo à toa
 				_comecar(j, c, Regras.Tarefa.CURAR, Regras.DEMORA.curar * c.personagem.tratamento, _usou.bind(j, c, id, i))
@@ -482,6 +484,10 @@ func _pedido_usar(_id: String, j: Estado.Jogador, c: Controle, dados: Dictionary
 				l.usos = Itens.usos("lanterna")
 				_tirar(j, id)
 				j.gestos = (j.gestos + 1) & 255
+
+func _consumir(j: Estado.Jogador, c: Controle, tarefa: int, segundos: float, id: String, i: Estado.Item) -> void:
+	_comecar(j, c, tarefa, segundos, _usou.bind(j, c, id, i))
+	j.usando = i.tipo
 
 func _usou(j: Estado.Jogador, c: Controle, id: String, i: Estado.Item) -> void:
 	if j.itens.get(id) != i:
@@ -522,11 +528,12 @@ func _fabricou(j: Estado.Jogador, r: Dictionary) -> void:
 	if r.has("com"):
 		_gastar_item(j, _com(j, r.com))
 	if r.has("faz"):
-		_receber_item(j, r.faz)
+		for i: int in r.get("quantos", 1):
+			_receber_item(j, r.faz)
 
 func _pedido_renascer(id: String, j: Estado.Jogador, _c: Controle, dados: Dictionary) -> void:
 	var p := Regras.personagem(dados.get("personagem"))
-	if p.is_empty() or not j.virou or p.id in ocupados():
+	if p.is_empty() or not j.virou:
 		return
 	_vestir(j, p)
 	controles[id] = _novo_controle(p, controles[id].dono)
@@ -650,6 +657,91 @@ func _lanterna(j: Estado.Jogador) -> Estado.Item:
 			r = i
 	return r
 
+# ---------- atirar ----------
+
+static func _angulo(v: Variant, senao: float) -> float:
+	return wrapf(v, -PI, PI) if (v is float or v is int) and is_finite(v) else senao
+
+## Começa a puxar a corda ou a firmar a mira e, daí em diante, só muda a direção.
+func _pedido_mirar(_id: String, j: Estado.Jogador, c: Controle, dados: Dictionary) -> void:
+	if not j.mirando:
+		if not _livre(j, c) or estado.tick < c.pode_golpear or not _pronta(j):
+			return
+		_parar(j, c)
+		j.mirando = true
+		j.forca = 0
+		c.mira_em = estado.tick
+	j.direcao = _angulo(dados.get("direcao"), j.direcao)
+	c.mirou_em = estado.tick
+
+func _pedido_baixar(_id: String, j: Estado.Jogador, _c: Controle, _dados: Dictionary) -> void:
+	_baixar(j)
+
+func _baixar(j: Estado.Jogador) -> void:
+	j.mirando = false
+	j.forca = 0
+
+## Há com o que atirar agora?
+func _pronta(j: Estado.Jogador) -> bool:
+	var a := Tiro.arma(j.tipo_na_mao())
+	return not a.is_empty() and (j.itens[j.mao].usos > 0 if a.has("pente") else _com(j, a.municao) != "")
+
+func _pedido_atirar(_id: String, j: Estado.Jogador, c: Controle, dados: Dictionary) -> void:
+	if not j.mirando or not _pronta(j):
+		return
+	var tipo := j.tipo_na_mao()
+	var a := Tiro.arma(tipo)
+	j.direcao = _angulo(dados.get("direcao"), j.direcao)
+	var forca := _forca(j, c)
+	_baixar(j)
+	if not a.has("pente") and forca < Tiro.MINIMO: # a corda mal saiu do lugar
+		return
+	if a.has("pente"):
+		j.itens[j.mao].usos -= 1
+	else:
+		_tirar(j, _com(j, a.municao))
+		_desgastar(j)
+	j.tiros = (j.tiros + 1) & 255
+	c.ultimo_golpe = estado.tick
+	c.pode_golpear = estado.tick + a.intervalo * TPS
+	c.estalo = a.barulho
+	enxame.barulho(j.x, j.z, a.barulho)
+	tiros.atirar(tipo, j.x, j.z, j.direcao + randf_range(-1, 1) * Tiro.desvio(a, forca, c.comando.anda()), forca)
+
+func _forca(j: Estado.Jogador, c: Controle) -> float:
+	return Tiro.forca(Tiro.arma(j.tipo_na_mao()), (estado.tick - c.mira_em) * Regras.PASSO, c.cansado)
+
+func _pedido_recarregar(_id: String, j: Estado.Jogador, c: Controle, _dados: Dictionary) -> void:
+	if _livre(j, c) and j.tarefa != Regras.Tarefa.RECARREGAR and estado.tick >= c.pode_golpear:
+		_recarregar(j, c)
+
+func _recarregar(j: Estado.Jogador, c: Controle) -> void:
+	var a := Tiro.arma(j.tipo_na_mao())
+	if not a.has("pente") or j.itens[j.mao].usos >= a.pente or not _com(j, a.municao):
+		return
+	_baixar(j)
+	var andando := c.comando
+	_comecar(j, c, Regras.Tarefa.RECARREGAR, a.recarga, _recarregou.bind(j, c, j.mao))
+	c.comando = andando # recarrega andando
+
+func _recarregou(j: Estado.Jogador, c: Controle, id: String) -> void:
+	var i: Estado.Item = j.itens.get(id)
+	if not i or j.mao != id:
+		return
+	var a := Tiro.arma(i.tipo)
+	var falta: int = 1 if a.get("uma_a_uma", false) else a.pente - i.usos
+	while falta > 0 and _com(j, a.municao):
+		_gastar_item(j, _com(j, a.municao))
+		i.usos += 1
+		falta -= 1
+	c.estalo = Regras.BARULHO.vasculhar
+	if a.get("uma_a_uma", false):
+		_recarregar(j, c)
+
+func _estilhacar(bloco: int) -> void:
+	if moveis.has(bloco) and terreno.vidro[bloco]:
+		_bater(bloco, Regras.VIDA_OBJETO.janela)
+
 # ---------- passo do mundo ----------
 
 func passo(dt := Regras.PASSO) -> void:
@@ -666,6 +758,7 @@ func passo(dt := Regras.PASSO) -> void:
 		else:
 			_apodrecer(j, c)
 	_passo_horda(presas)
+	tiros.passo(dt)
 	enxame.passo(dt, presas)
 
 ## Relógio, chuva e o efeito dos dois sobre os Ocos.
@@ -706,7 +799,7 @@ func _passo_jogador(id: String, j: Estado.Jogador, c: Controle, dt: float, presa
 	if tick - c.tick > TIQUES_SEM_COMANDO:
 		c.comando = Movimento.Comando.new()
 	if c.pronto.is_valid():
-		if c.comando.anda() or c.ocupado():
+		if c.ocupado() or (c.comando.correr if j.tarefa == Regras.Tarefa.RECARREGAR else c.comando.anda()):
 			_parar(j, c)
 		elif tick >= c.tarefa_fim:
 			var pronto := c.pronto
@@ -714,6 +807,11 @@ func _passo_jogador(id: String, j: Estado.Jogador, c: Controle, dt: float, presa
 			pronto.call()
 		elif c.batuque and (tick - j.tarefa_em) % TPS == TPS / 2:
 			c.estalo = c.batuque
+	if j.mirando:
+		if c.ocupado() or tick - c.mirou_em > TPS or not _pronta(j):
+			_baixar(j)
+		else:
+			j.forca = roundi(_forca(j, c) * 100)
 	if j.luz:
 		var l := _lanterna(j)
 		if l and tick % roundi(Regras.LUZ.bateria * TPS) == 0:
@@ -755,11 +853,11 @@ func _passo_jogador(id: String, j: Estado.Jogador, c: Controle, dt: float, presa
 		var golpeando := tick < c.pode_golpear - 3
 		var direcao := j.direcao
 		var agachar := c.comando.agachar
-		var correr := c.comando.correr and not c.cansado and not golpeando
-		var vel: float = c.personagem.correr * (0.6 if moita else 1.0) if correr else 0.8 if golpeando else Regras.AGACHADO_VELOCIDADE if agachar else 1.1 if moita else c.personagem.andar
+		var correr := c.comando.correr and not c.cansado and not golpeando and not j.mirando
+		var vel: float = c.personagem.correr * (0.6 if moita else 1.0) if correr else 0.8 if golpeando else Tiro.VELOCIDADE if j.mirando else Regras.AGACHADO_VELOCIDADE if agachar else 1.1 if moita else c.personagem.andar
 		var andou := Movimento.mover(terreno, j, c.comando.dx, c.comando.dz, vel * dt)
-		if golpeando:
-			j.direcao = direcao # continua virado para o golpe
+		if golpeando or j.mirando:
+			j.direcao = direcao # continua virado para o golpe ou para a mira
 		if agachar:
 			j.acao = Regras.Acao.ANDAR_AGACHADO if andou else Regras.Acao.AGACHADO
 		else:
@@ -767,6 +865,8 @@ func _passo_jogador(id: String, j: Estado.Jogador, c: Controle, dt: float, presa
 		if andou:
 			barulho = maxf(barulho, Regras.BARULHO.agachado if agachar else Regras.BARULHO.correr if correr else Regras.BARULHO.moita if moita else Regras.BARULHO.andar)
 			gasto = Regras.FOLEGO.correr if correr else -Regras.FOLEGO.andando
+		if j.mirando and j.tipo_na_mao() == "arco": # corda puxada cansa o braço
+			gasto = Regras.FOLEGO.segurar if j.forca >= 50 and c.mira_em + Tiro.ARMAS.arco.puxar * TPS < tick else Regras.FOLEGO.puxar
 	if c.golpe_em and tick >= c.golpe_em:
 		c.golpe_em = 0.0
 		_golpear(j, c)
@@ -819,12 +919,14 @@ func _ferir(id: String, dano: int) -> void:
 	j.vida = maxi(0, j.vida - dano)
 	j.feridas = (j.feridas + 1) & 255
 	_parar(j, c)
+	c.mira_em = estado.tick # a dor faz perder a mira: começa a puxar de novo
 	if j.vida:
 		return
 	j.acao = Regras.Acao.PARADO
 	j.y = 0.0
 	j.escondido = false
 	j.sangrando = false
+	_baixar(j)
 	j.luz = false
 	c.salto = null
 	c.esquiva = null
@@ -836,11 +938,6 @@ func _ferir(id: String, dano: int) -> void:
 		j.z = v.z1 if fim else v.z0
 		c.travessia = null
 	c.morreu_em = estado.tick
-	# A morte é permanente. Se todos os personagens já caíram, a lista recomeça para ninguém ficar de fora.
-	if not j.personagem in estado.mortos:
-		estado.mortos.append(j.personagem)
-	if ocupados().size() >= Regras.PERSONAGENS.size():
-		estado.mortos.clear()
 
 ## Fome, sede, enjoo e curativo.
 func _viver(id: String, j: Estado.Jogador, c: Controle, dt: float) -> void:
@@ -911,6 +1008,7 @@ func _comecar(j: Estado.Jogador, c: Controle, tarefa: int, segundos: float, pron
 func _parar(j: Estado.Jogador, c: Controle) -> void:
 	c.pronto = Callable()
 	j.tarefa = Regras.Tarefa.NENHUMA
+	j.usando = ""
 
 func _chave() -> String:
 	_proximo_item += 1
@@ -985,7 +1083,7 @@ func _gastar_item(j: Estado.Jogador, id: String) -> void:
 		i.usos -= 1
 		return
 	_tirar(j, id)
-	if not Itens.arma(i.tipo).is_empty():
+	if Itens.empunha(i.tipo):
 		j.quebras = (j.quebras + 1) & 255
 
 # ---------- portas e janelas ----------
@@ -1080,8 +1178,8 @@ func guardar() -> Dictionary:
 	for id: String in estado.jogadores:
 		if estado.jogadores[id].vida:
 			fora[controles[id].dono] = _ficha(estado.jogadores[id], controles[id])
-	var d := { versao = VERSAO_SALVA, minutos = minutos, chuva = _chuva, chuva_alvo = _chuva_alvo, muda_em = _muda_em, hora_da_horda = _hora_da_horda, mortos = estado.mortos.duplicate(), ausentes = fora.duplicate(true),
-		vidas = _vidas.duplicate(), tabuas = _tabuas.duplicate(true), proximo_item = _proximo_item, enxame = enxame.guardar(), bolsos = {} }
+	var d := { versao = VERSAO_SALVA, minutos = minutos, chuva = _chuva, chuva_alvo = _chuva_alvo, muda_em = _muda_em, hora_da_horda = _hora_da_horda, ausentes = fora.duplicate(true),
+		vidas = _vidas.duplicate(), tabuas = _tabuas.duplicate(true), proximo_item = _proximo_item, enxame = enxame.guardar(), bolsos = {}, cravadas = tiros.cravadas.duplicate(true) }
 	for id: String in bolsos:
 		d.bolsos[id] = bolsos[id].map(func(i: Estado.Item) -> Array: return [i.tipo, i.usos])
 	for nome: String in ["ocos", "objetos", "recipientes", "chao", "construcoes"]:
@@ -1100,7 +1198,6 @@ func restaurar(d: Dictionary) -> void:
 	_proximo_item = d.proximo_item
 	habitado = true
 	ausentes = d.ausentes.duplicate(true)
-	estado.mortos = d.mortos.duplicate()
 	for nome: String in ["ocos", "recipientes", "chao", "construcoes"]:
 		var em: Dictionary = estado.get(nome)
 		em.clear()
@@ -1120,4 +1217,5 @@ func restaurar(d: Dictionary) -> void:
 	for id: String in d.bolsos:
 		bolsos[id] = d.bolsos[id].map(func(i: Array) -> Estado.Item: return Estado.novo_item(i[0], i[1]))
 	enxame.restaurar(d.enxame, estado.ocos)
+	tiros.cravadas = d.get("cravadas", {}).duplicate(true)
 	_passo_tempo(0)

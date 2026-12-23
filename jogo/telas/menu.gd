@@ -51,6 +51,9 @@ func montar(retratos: Dictionary) -> void:
 		var c := Estilo.carta(p, retratos[p.id], true, func() -> void: _personagem = p.id)
 		c.button_group = grupo
 		_cartas[p.id] = c
+		if not _personagem:
+			_personagem = p.id
+			c.set_pressed_no_signal(true)
 		linha.add_child(c)
 	v.add_child(linha)
 	linha = Estilo.caixa_horizontal(10)
@@ -92,7 +95,6 @@ func montar(retratos: Dictionary) -> void:
 	_codigo.text_changed.connect(_codigo_mudou)
 	for campo: LineEdit in [_nome, _codigo]:
 		campo.text_submitted.connect(func(_t: String) -> void: _ao_entrar() if _codigo.text else _ao_criar())
-	ocupados([])
 
 func nome() -> String:
 	return _nome.text
@@ -144,22 +146,8 @@ func _codigo_mudou(t: String) -> void:
 	_criar.theme_type_variation = "" if t else "Principal"
 	_entrar.theme_type_variation = "Principal" if t else ""
 	_aviso.text = ""
-	ocupados([])
 	if t.length() == Rede.TAMANHO_CODIGO and not "." in t or t.is_valid_ip_address():
 		conferir.emit(_codigo.text)
-
-func ocupados(l: Array) -> void:
-	for id: String in _cartas:
-		_cartas[id].disabled = id in l
-		_cartas[id].modulate = Color(0.6, 0.6, 0.6, 0.6) if id in l else Color.WHITE
-	if not _personagem or _personagem in l:
-		_personagem = ""
-		for id: String in _cartas:
-			if not id in l:
-				_personagem = id
-				break
-	for id: String in _cartas:
-		_cartas[id].set_pressed_no_signal(id == _personagem)
 
 func avisar(t: String) -> void:
 	_aviso.text = t

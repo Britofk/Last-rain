@@ -31,7 +31,19 @@ static func _da_casa() -> Dictionary[String, ArrayMesh]:
 		for x: float in [-0.06, 0.06]:
 			pilha.bloco(0.075, 0.15, 0.075, x, 0.075, 0, Color("#2b2f33"), Basis(Vector3.UP, i * PI / 4)).bloco(0.076, 0.045, 0.076, x, 0.13, 0, Color("#cf8a34"), Basis(Vector3.UP, i * PI / 4)).bloco(0.03, 0.02, 0.03, x, 0.16, 0, aco)
 	lanterna.bloco(0.03, 0.02, 0.06, 0, 0.13, 0.0, Color("#c9402f"))
-	return { pregos = pregos.malha(), lanterna = lanterna.malha(), pilha = pilha.malha() }
+	# A corda é o único pedaço do arco e da besta feito aqui, porque ela se move. O virote é a flecha da biblioteca, mais curta e grossa.
+	var corda := Geo.new().caixa(0, 0, 0, 0.012, 1, 0.012, Color("#d9cfb4"))
+	return { corda = corda.malha(), virote = _escalar(_modelos.flecha, Vector3(1.15, 1.15, 0.55)), pregos = pregos.malha(), lanterna = lanterna.malha(), pilha = pilha.malha() }
+
+static func _escalar(m: ArrayMesh, k: Vector3) -> ArrayMesh:
+	var a := m.surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	for i in v.size():
+		v[i] *= k
+	a[Mesh.ARRAY_VERTEX] = v
+	var r := ArrayMesh.new()
+	r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return r
 
 func atualizar(chao: Dictionary) -> void:
 	for id: String in chao:
@@ -48,6 +60,9 @@ func atualizar(chao: Dictionary) -> void:
 		# Armas têm o cabo na origem: centraliza para ficar onde caiu.
 		var meio := b.get_center().z * ESCALA
 		m.position = Vector3(i.x - sin(giro) * meio, 0.02 - b.position.y * ESCALA, i.z - cos(giro) * meio)
+		if i.tipo in ["flecha", "virote"]: # fincada no chão
+			m.basis = Basis(Vector3.UP, giro) * Basis(Vector3.RIGHT, 0.55) * Basis.from_scale(Vector3.ONE * ESCALA)
+			m.position = Vector3(i.x, 0, i.z) - m.basis.z * (b.end.z - 0.07) # a ponta entra um pouco
 		add_child(m)
 		_malhas[id] = m
 	for id: String in _malhas.keys():

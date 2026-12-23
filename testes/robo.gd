@@ -1,6 +1,6 @@
 extends Node
 ## Abre o jogo de verdade, passeia e guarda fotos da tela. Uso:
-## godot --path . res://testes/robo.tscn --windowed --resolution 1280x720 -- PASTA [lugares | combate | noite | base_a | base_b | anfitriao | visita]
+## godot --path . res://testes/robo.tscn --windowed --resolution 1280x720 -- PASTA [lugares | combate | noite | base_a | base_b | anfitriao | visita | tiro | fogo | tiro_a | tiro_b]
 
 var jogo: Node
 var pasta := "user://"
@@ -8,6 +8,7 @@ var pasta := "user://"
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	pasta = a[0]
+	Rede.porta_padrao = 2570 + absi(pasta.hash()) % 200 if a.size() < 3 else int(a[2]) # uma porta por pasta: vários testes juntos, e o a 2567 fica livre para quem está jogando
 	Opcoes.arquivo = pasta.path_join("opcoes_%s.cfg" % (a[1] if a.size() > 1 else "x"))
 	Salvos.pasta = pasta.path_join("mundos_" + (a[1] if a.size() > 1 else "lugares"))
 	jogo = load("res://jogo/principal.tscn").instantiate()
@@ -143,8 +144,8 @@ func anfitriao() -> void:
 	confere("corpo virou Oco", await ate(func() -> bool: return j.virou, 15))
 	await espera(0.2)
 	await foto("a_escolher")
-	jogo._hud.renascer.emit("jade")
-	confere("renasceu", await ate(func() -> bool: return eu().vida > 0 and eu().personagem == "jade", 2))
+	jogo._hud.renascer.emit("dandara")
+	confere("renasceu", await ate(func() -> bool: return eu().vida > 0 and eu().personagem == "dandara", 2))
 	await espera(0.6)
 	confere("tela de morte sumiu", not jogo._hud._morte.visible)
 	jogo._hud.sair.emit()
@@ -159,7 +160,7 @@ func visita() -> void:
 	menu._nome.text = "Beto"
 	menu._codigo.text = FileAccess.get_file_as_string(arquivo).to_lower()
 	menu._codigo_mudou(menu._codigo.text)
-	confere("menu mostra Caio ocupado", await ate(func() -> bool: return menu._cartas.caio.disabled))
+	menu._personagem = "caio" # os dois com o mesmo corpo
 	await foto("b_menu")
 	menu._ao_entrar()
 	if not await ate(func() -> bool: return eu() != null):
@@ -192,7 +193,7 @@ func visita() -> void:
 
 ## Briga com um Oco, corre, pula a cerca, e mede o som que sai.
 func combate() -> void:
-	jogo._criar("", "Ana", "tonho")
+	jogo._criar("", "Ana", "caio")
 	await espera(1)
 	var m := Rede._mundo
 	var oco: Estado.Oco = null
@@ -247,7 +248,7 @@ func combate() -> void:
 
 ## Noite, chuva, luzes, tábuas e construções; depois fecha, abre o mundo de novo e compara.
 func noite() -> void:
-	jogo._criar("", "Ana", "tonho")
+	jogo._criar("", "Ana", "caio")
 	await espera(1)
 	var m := Rede._mundo
 	m.enxame.mentes.clear()
@@ -322,7 +323,7 @@ func noite() -> void:
 	var depois := Rede._mundo.estado.retrato()
 	for parte: String in ["objetos", "construcoes", "recipientes", "chao"]:
 		confere("igual: " + parte, antes[parte] == depois[parte])
-	confere("mesmo personagem no mesmo lugar", eu().personagem == "tonho" and Vector2(eu().x, eu().z).distance_to(Vector2(33, 30)) < 0.3 and eu().itens.size() == antes.jogadores["1"][-1].size() / 3)
+	confere("mesmo personagem no mesmo lugar", eu().personagem == "caio" and Vector2(eu().x, eu().z).distance_to(Vector2(33, 30)) < 0.3 and eu().itens.size() == antes.jogadores["1"][Estado.Jogador.CAMPOS.find("itens")].size() / 3)
 	await foto("n_voltou")
 
 ## Dois jogos: constroem, o mundo fecha, abre de novo e cada um volta ao que tinha.
@@ -356,7 +357,7 @@ func base_a() -> void:
 	jogo._hud.sair.emit()
 	await espera(1.5)
 	var l := Salvos.listar()
-	confere("na lista: " + str(l), l.size() == 1 and l[0].donos == { ana = "caio", beto = "jade" })
+	confere("na lista: " + str(l), l.size() == 1 and l[0].donos == { ana = "caio", beto = "dandara" })
 	jogo._menu._nome.text = "Ana"
 	jogo._menu._ao_continuar(l[0].arquivo)
 	await espera(1)
@@ -365,7 +366,7 @@ func base_a() -> void:
 	confere("Beto voltou", await ate(func() -> bool: return m.estado.jogadores.size() == 2, 25))
 	await espera(1)
 	var depois := m.estado.retrato()
-	for parte: String in ["objetos", "construcoes", "recipientes", "chao", "mortos"]:
+	for parte: String in ["objetos", "construcoes", "recipientes", "chao"]:
 		confere("igual: " + parte, antes[parte] == depois[parte])
 	confere("hora e chuva seguem: %d, %d" % [m.estado.minutos, m.estado.chuva], m.estado.minutos in range(antes.minutos, antes.minutos + 6) and m.estado.chuva == 70)
 	for i in 2:
@@ -387,12 +388,10 @@ func _entrar_pelo_codigo() -> void:
 	menu._nome.text = "Beto"
 	menu._codigo.text = FileAccess.get_file_as_string(arquivo)
 	menu._codigo_mudou(menu._codigo.text)
-	await ate(func() -> bool: return menu._cartas.caio.disabled)
-	confere("Jade livre para Beto", not menu._cartas.jade.disabled)
 
 func base_b() -> void:
 	await _entrar_pelo_codigo()
-	jogo._menu._personagem = "jade"
+	jogo._menu._personagem = "dandara"
 	jogo._menu._ao_entrar()
 	await ate(func() -> bool: return eu() != null)
 	await ate(func() -> bool: return "violao" in eu().tipos())
@@ -405,7 +404,207 @@ func base_b() -> void:
 	confere("aviso do fim", await ate(func() -> bool: return jogo._menu.visible, 10))
 	await _entrar_pelo_codigo()
 	jogo._menu._ao_entrar()
-	confere("de volta como Jade", await ate(func() -> bool: return eu() != null) and eu().personagem == "jade" and "violao" in eu().tipos() and eu().vida == 44)
+	confere("de volta como Dandara", await ate(func() -> bool: return eu() != null) and eu().personagem == "dandara" and "violao" in eu().tipos() and eu().vida == 44)
 	await espera(1)
 	await foto("bb_depois")
 	await espera(2)
+
+# ---------- armas de atirar ----------
+
+## Move o ponteiro até um lugar do chão, e aperta ou solta o botão esquerdo se pedido.
+func apontar(x: float, z: float) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = jogo._palco.camera.unproject_position(Vector3(x, 0.8, z))
+	get_viewport().push_input(e, true) # na medida da tela do jogo, não da janela
+
+func botao(qual: MouseButton, desce: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.position = jogo._entrada.ponteiro
+	e.button_index = qual
+	e.pressed = desce
+	get_viewport().push_input(e, true) # na medida da tela do jogo, não da janela
+
+## Mantém o ponteiro no lugar por "s" segundos, porque a câmera anda enquanto mira.
+func segurar_mira(x: float, z: float, s: float) -> void:
+	var fim := Rede.agora() + s
+	while Rede.agora() < fim:
+		apontar(x, z)
+		await get_tree().process_frame
+
+## Um ponto com "d" metros livres para o leste.
+func _raia(m: Mundo, d: float) -> Vector2:
+	for n in 20000:
+		var p := Vector2(randf_range(4, m.mapa.largura - d - 4), randf_range(4, m.mapa.fundo - 4))
+		if m.terreno.cabe(p.x, p.y) and [0.0, 0.5, 1.0].all(func(k: float) -> bool: return m.mapa.tipo("chao", p.x + d * k, p.y) == "asfalto") and m.terreno.linha_livre(p.x, p.y, p.x + d, p.y) and Tiro.ate_onde(m.terreno, Tiro.ARMAS.rifle, 1, p.x, p.y, PI / 2) > d:
+			return p
+	return Vector2.INF
+
+func _dar(j: Estado.Jogador, tipos: Array) -> void:
+	j.itens.clear()
+	j.mao = ""
+	for tipo: String in tipos:
+		j.itens["t%d" % j.itens.size()] = Estado.novo_item(tipo)
+
+func _oco_parado(m: Mundo, x: float, z: float) -> Estado.Oco:
+	var id := m.enxame.por(0, x, z)
+	m.enxame.mentes[id].decide_em = 1e9
+	return m.estado.ocos[id]
+
+func _campo_de_tiro() -> Array:
+	jogo._criar("", "Ana", "dandara")
+	await espera(1)
+	var m := Rede._mundo
+	m.enxame.mentes.clear()
+	m.estado.ocos.clear()
+	m._muda_em = 1e9
+	var j := m.estado.jogadores["1"] as Estado.Jogador
+	jogo._entrada.zoom.emit(-1)
+	var p := _raia(m, 16)
+	levar(p.x, p.y, PI / 4)
+	await espera(1)
+	return [m, j, p]
+
+## Sozinho: comer, beber, e o arco com pouca e muita força.
+func tiro() -> void:
+	var l := await _campo_de_tiro()
+	var m: Mundo = l[0]
+	var j: Estado.Jogador = l[1]
+	var p: Vector2 = l[2]
+	_dar(j, ["maca", "feijao", "agua", "arco", "flecha", "flecha", "flecha", "flecha"])
+	for i: Array in [["t0", 0.5, "t_maca"], ["t1", 1.4, "t_feijao"], ["t2", 1.2, "t_agua"]]:
+		Rede.pedir("usar", { item = i[0] })
+		await espera(i[1])
+		await foto(i[2])
+		await ate(func() -> bool: return j.tarefa == Regras.Tarefa.NENHUMA, 5)
+	await toque(KEY_R)
+	await espera(0.4)
+	confere("arco na mão", j.tipo_na_mao() == "arco")
+	var oco := _oco_parado(m, p.x + 9, p.y)
+	apontar(p.x + 9, p.y)
+	botao(MOUSE_BUTTON_LEFT, true)
+	await segurar_mira(p.x + 9, p.y, 0.45)
+	await foto("t_arco_pouco")
+	confere("mirando no servidor", j.mirando)
+	botao(MOUSE_BUTTON_RIGHT, true)
+	await espera(0.4)
+	confere("botão direito baixa sem atirar", not j.mirando and j.tiros == 0 and j.itens.values().filter(func(i: Estado.Item) -> bool: return i.tipo == "flecha").size() == 4 and not jogo._hud.medidor.visible)
+	botao(MOUSE_BUTTON_LEFT, false)
+	botao(MOUSE_BUTTON_LEFT, true)
+	await segurar_mira(p.x + 9, p.y, 2.0)
+	await foto("t_arco_cheio")
+	print("força %d" % j.forca)
+	confere("corda cheia", j.forca > 90)
+	botao(MOUSE_BUTTON_LEFT, false)
+	await espera(0.12)
+	await foto("t_arco_solta")
+	confere("flecha acertou", await ate(func() -> bool: return oco.feridas > 0 or not m.estado.ocos.values().has(oco), 2))
+	await espera(0.5)
+	await foto("t_cravada")
+	m.enxame.mentes.clear()
+	m.estado.ocos.clear()
+	var ossos: Skeleton3D = jogo._partida._corpos["1"].boneco._ossos
+	for lado: String in ["L", "R"]:
+		var ombro := ossos.find_bone("UpperArm." + lado)
+		var mao := ossos.find_bone("Middle1." + lado)
+		var tem := ossos.get_bone_global_pose(ombro).origin.distance_to(ossos.get_bone_global_pose(mao).origin)
+		confere("braço %s sem esticar (%.2f)" % [lado, tem], tem < 0.55)
+	# Para o chão: a flecha volta a ser item.
+	var no_chao: int = m.estado.chao.size()
+	j.folego = 100
+	apontar(p.x + 9, p.y)
+	botao(MOUSE_BUTTON_LEFT, true)
+	await segurar_mira(p.x + 9, p.y, 0.8)
+	botao(MOUSE_BUTTON_LEFT, false)
+	confere("flecha ficou no chão", await ate(func() -> bool: return m.estado.chao.size() > no_chao, 3))
+	await espera(0.6)
+	await foto("t_no_chao")
+
+## Besta e armas de fogo: recarregar, mirar, atirar.
+func fogo() -> void:
+	var l := await _campo_de_tiro()
+	var m: Mundo = l[0]
+	var j: Estado.Jogador = l[1]
+	var p: Vector2 = l[2]
+	var oco: Estado.Oco
+	for arma: Array in [["besta", "virote"], ["pistola", "municao_pistola"], ["espingarda", "cartucho"], ["rifle", "municao_rifle"]]:
+		_dar(j, arma)
+		j.itens.t0.usos = 0
+		await espera(0.4) # a lista nova precisa chegar à tela
+		await toque(KEY_R)
+		await espera(0.3)
+		await toque(KEY_T)
+		await espera(0.6)
+		await foto("t_%s_recarrega" % arma[0])
+		confere(arma[0] + " recarregou", await ate(func() -> bool: return j.itens.has("t0") and j.itens.t0.usos > 0, 6))
+		oco = _oco_parado(m, p.x + 7, p.y)
+		var antes := j.tiros
+		apontar(p.x + 7, p.y)
+		botao(MOUSE_BUTTON_LEFT, true)
+		await segurar_mira(p.x + 7, p.y, 1.3)
+		await foto("t_%s_mira" % arma[0])
+		botao(MOUSE_BUTTON_LEFT, false)
+		await espera(0.1)
+		await foto("t_%s_atira" % arma[0])
+		confere(arma[0] + " atirou", j.tiros == antes + 1)
+		confere(arma[0] + " acertou", await ate(func() -> bool: return oco.feridas > 0, 1.5))
+		m.enxame.mentes.clear()
+		m.estado.ocos.clear()
+		await espera(0.5)
+
+## Dois jogos: Beto atira e come; Ana, no outro jogo, vê tudo.
+func tiro_a() -> void:
+	jogo._criar("", "Ana", "caio")
+	await espera(0.5)
+	_anotar_codigo()
+	var m := Rede._mundo
+	confere("Beto entrou", await ate(func() -> bool: return m.estado.jogadores.size() == 2, 25))
+	m._muda_em = 1e9
+	m.enxame.mentes.clear()
+	m.estado.ocos.clear()
+	var j: Estado.Jogador = m.estado.jogadores["2"]
+	var p := _raia(m, 14)
+	j.x = p.x
+	j.z = p.y
+	levar(p.x + 1, p.y + 2.5, PI)
+	_dar(j, ["arco", "flecha", "flecha", "violao"])
+	var oco := _oco_parado(m, p.x + 8, p.y)
+	confere("Beto mirando à vista", await ate(func() -> bool: return j.mirando and j.forca > 80, 15))
+	await foto("ta_vendo")
+	var corpo: Boneco = jogo._partida._corpos["2"].boneco
+	confere("arco puxado na tela de Ana (%.2f)" % corpo.bracos._puxado, corpo.bracos.mirando and corpo.bracos._puxado > 0.6)
+	confere("flecha voando na tela de Ana", await ate(func() -> bool: return jogo._partida._voos._voos.size() > 0, 5))
+	confere("acertou o Oco", await ate(func() -> bool: return oco.feridas > 0, 3))
+	_dar(j, ["maca"])
+	confere("Beto comendo na tela de Ana", await ate(func() -> bool: return corpo.bracos._come == "maca", 8))
+	await espera(0.5)
+	await foto("ta_comendo")
+	await espera(3)
+
+func tiro_b() -> void:
+	await _entrar_pelo_codigo()
+	jogo._menu._personagem = "dandara"
+	jogo._menu._ao_entrar()
+	await ate(func() -> bool: return eu() != null)
+	await ate(func() -> bool: return "violao" in eu().tipos())
+	await espera(1)
+	await toque(KEY_R)
+	confere("arco na mão", await ate(func() -> bool: return eu().tipo_na_mao() == "arco", 2))
+	var o: Estado.Oco = Rede.estado.ocos.values()[0]
+	apontar(o.x, o.z)
+	botao(MOUSE_BUTTON_LEFT, true)
+	var ate_quando := Rede.agora() + 2.2
+	var andou := Vector2(o.x, o.z)
+	while Rede.agora() < ate_quando: # o Oco anda: a mira vai junto
+		o = Rede.estado.ocos.values()[0]
+		apontar(o.x, o.z)
+		await get_tree().process_frame
+	print("o Oco andou %.1f m" % andou.distance_to(Vector2(o.x, o.z)))
+	await foto("tb_mira")
+	confere("servidor confirmou a mira", eu().mirando)
+	botao(MOUSE_BUTTON_LEFT, false)
+	confere("atirou", await ate(func() -> bool: return eu().tiros == 1, 2))
+	confere("viu acertar", await ate(func() -> bool: return Rede.estado.ocos.values().any(func(k: Estado.Oco) -> bool: return k.feridas > 0), 3))
+	await ate(func() -> bool: return "maca" in eu().tipos(), 5)
+	await espera(0.3)
+	Rede.pedir("usar", { item = "t0" })
+	await espera(2.5)

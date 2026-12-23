@@ -22,6 +22,8 @@ Quando este arquivo e a especificação discordarem, vale este.
 | 22/12/2026 | **Mudar para o Godot 4.8**, a pedido de quem dirige o projeto. Substitui as duas decisões anteriores sobre engine. As etapas 1 a 3 foram refeitas em GDScript com as mesmas regras e números; a versão web fica em `versao-web`. |
 | 22/12/2026 | Quem cria o mundo é o servidor (ENet, porta 2567 UDP). O código do mundo é o endereço dessa pessoa na rede local; também dá para digitar um IP. |
 | 22/12/2026 | Etapa 3: vasculhar, inventário por peso, comida, água, curativos, armas improvisadas e receitas. |
+| 22/12/2026 | Comer e beber mostram o personagem segurando o item e levando à boca. Entram arco, besta e armas de fogo, com medidor de força e mira pontilhada. |
+| 22/12/2026 | **Só dois personagens, um homem e uma mulher: Caio e Dandara.** Substitui os seis da especificação e as provisórias Jade e Tonho. Até quatro pessoas jogam juntas, então o mesmo personagem pode ser usado por mais de uma. |
 
 Ajustes técnicos da etapa 1:
 
@@ -35,7 +37,7 @@ Ajustes técnicos da etapa 2:
 - Cada mundo guarda o estado das próprias portas e janelas; o mapa em disco não muda.
 - A cena de passar por cima e o deslocamento no servidor usam a mesma curva (`TRANSPOR`, em `jogo/regras/movimento.gd`), para as mãos caírem na cerca.
 - Sem arma na mão, o ataque é um soco.
-- Se os quatro personagens morrerem, a lista recomeça. É provisório, até existir o fim de partida.
+- Quem morre volta como uma pessoa nova, sem os itens. É provisório, até existir o fim de partida.
 - O jogo reduz a nitidez sozinho quando fica abaixo de 40 quadros por segundo.
 - Os originais ficam em `versao-web/assets/originais` e não vão para o jogo. Em `versao-web`, `npm run arte` prepara a arte e `npm run arte:godot` a leva para `arte/`.
 - A versão gratuita da Universal Animation Library 2 não traz esquiva nem travessia prontas. A travessia junta a subida de 1 m com a queda. O rolamento vem da biblioteca 1, e o recuo e os desvios, do KayKit.
@@ -63,9 +65,18 @@ Ajustes técnicos da etapa 4:
 - Às 21h, 0h e 3h um bando procura alguém: 4 Ocos no dia 1, mais 2 por dia, até 12.
 - A chuva vem depois de 5 a 14 horas secas e dura de 2 a 6 horas do jogo. Os Ocos ficam 40% mais rápidos, andam mais juntos e ouvem menos.
 - A luz da rua e das casas acaba no fim do dia 3.
-- Porta e janela recebem até 4 tábuas, de 80 de vida cada (120 as do Tonho, que também prega mais depressa). Com 3 não se vê através da janela. Os Ocos precisam derrubar todas antes da porta ou do vidro, e preferem a entrada mais fraca.
+- Porta e janela recebem até 4 tábuas, de 80 de vida cada (120 as do Caio, que também prega mais depressa). Com 3 não se vê através da janela. Os Ocos precisam derrubar todas antes da porta ou do vidro, e preferem a entrada mais fraca.
 - Baú (4 madeiras, 4 pregos) e fogueira (3 madeiras) vão no bloco à frente, nunca ao lado de porta nem na água. Os Ocos podem quebrá-los, para ninguém se trancar num cercado de baús.
 - Madeira também sai de árvore, com machado, e pregos saem de sucata, com martelo.
 - O personagem de quem sai fica guardado, com o que carrega, e ninguém mais pode usá-lo. A pessoa é reconhecida pelo nome.
-- O mundo salvo traz tudo: hora, chuva, Ocos, portas, tábuas, móveis, chão, personagens e mortos. Só as ações em andamento recomeçam.
+- O mundo salvo traz tudo: hora, chuva, Ocos, portas, tábuas, móveis, chão e personagens. Só as ações em andamento recomeçam.
 - O salvamento usa arquivos do próprio Godot em vez de SQLite: um por mundo, sem instalar nada.
+
+Ajustes técnicos da etapa 5:
+
+- Caio ficou com a habilidade de construir melhor, que era do Tonho. Dandara cura mais rápido e carrega menos.
+- Mundos salvos antes continuam abrindo: quem era Jade vira Dandara, quem era Tonho vira Caio.
+- As mãos são calculadas em cima da animação: a palma encosta no objeto e os dedos fecham conforme a grossura dele (`jogo/cena/bracos.gd`).
+- A força do arco muda alcance e dano. O servidor calcula o voo da flecha e quem ela acerta; a linha pontilhada usa a mesma conta.
+- Flechas e virotes que não quebram podem ser recolhidos.
+- A planta da Vila está em `docs/vila-planta.png` e, em números, em `docs/vila-planta.json`. Só entra no jogo depois de aprovada.

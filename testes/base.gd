@@ -18,7 +18,7 @@ func _na_frente(j: Estado.Jogador, o: Movel, lado := 1.1) -> void:
 	j.z = o.z + 0.5 + lado
 
 func teste_tabuas() -> void:
-	var l := novo(["caio", "tonho"])
+	var l := novo(["dandara", "caio"])
 	var o := _janela()
 	for i in 2:
 		_material(l[i])
@@ -29,7 +29,7 @@ func teste_tabuas() -> void:
 	t.ok(o.tabuas == 1 and w.estado.objetos[o.bloco].tabuas == 1 and l[0].itens.preg.usos == 8 and l[0].itens.size() == 6)
 	w.receber("2", "pregar", { bloco = o.bloco })
 	rodar(2.1)
-	t.igual(w._tabuas[o.bloco], [80.0, 120.0], "a do Tonho aguenta 50% mais")
+	t.igual(w._tabuas[o.bloco], [80.0, 120.0], "a do Caio aguenta 50% mais")
 	w.receber("1", "interagir", { bloco = o.bloco })
 	t.igual(w.estado.objetos[o.bloco].estado, 0, "pregada não abre")
 	for i in 3:
@@ -45,7 +45,7 @@ func teste_tabuas() -> void:
 	t.igual(l[0].tarefa, 0)
 
 func teste_oco_derruba_as_tabuas_antes() -> void:
-	var j: Estado.Jogador = novo(["caio"])[0]
+	var j: Estado.Jogador = novo(["dandara"])[0]
 	var o := _janela()
 	_material(j)
 	_na_frente(j, o)
@@ -175,8 +175,8 @@ func teste_lanterna() -> void:
 ## A regra da etapa: o mundo volta igual depois de fechar.
 func teste_salvar_e_voltar() -> void:
 	w = Mundo.new()
-	var a: Estado.Jogador = w.estado.jogadores[w.entrar("Ana", "tonho")]
-	var b: Estado.Jogador = w.estado.jogadores[w.entrar("Beto", "jade")]
+	var a: Estado.Jogador = w.estado.jogadores[w.entrar("Ana", "caio")]
+	var b: Estado.Jogador = w.estado.jogadores[w.entrar("Beto", "dandara")]
 	var o := _janela()
 	_material(a)
 	_na_frente(a, o)
@@ -205,7 +205,7 @@ func teste_salvar_e_voltar() -> void:
 	var antes := w.estado.retrato()
 	var guardado := w.guardar()
 	var lista := Salvos.listar()
-	t.ok(lista.size() == 1 and lista[0].donos == { ana = "tonho", beto = "jade" }, "%s" % [lista])
+	t.ok(lista.size() == 1 and lista[0].donos == { ana = "caio", beto = "dandara" }, "%s" % [lista])
 	w = Mundo.new()
 	w.restaurar(Salvos.ler("m").mundo)
 	var de_novo := w.guardar()
@@ -216,7 +216,7 @@ func teste_salvar_e_voltar() -> void:
 	for parte: String in guardado:
 		t.ok(var_to_str(de_novo[parte]) == var_to_str(guardado[parte]), "salvar de novo dá o mesmo: " + parte)
 	var depois := w.estado.retrato()
-	for nome: String in ["objetos", "recipientes", "chao", "construcoes", "mortos", "minutos", "chuva"]:
+	for nome: String in ["objetos", "recipientes", "chao", "construcoes", "minutos", "chuva"]:
 		t.igual(depois[nome], antes[nome], nome)
 	t.igual(depois.ocos.size(), antes.ocos.size())
 	t.ok(w.moveis[o.bloco].tabuas == 1 and w.terreno.solido[porta.bloco] == 0 and w._vidas[porta.bloco] == 33.0)

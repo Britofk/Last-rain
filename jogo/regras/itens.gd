@@ -34,6 +34,16 @@ const ITENS := {
 	taco = { nome = "Taco com arame", tipo = "arma", peso = 1.4, usos = 30, arma = { dano = 46, alcance = 1.8, intervalo = 0.8, folego = 5, meia_abertura = 0.95, atraso = 0.32, empurrao = 0.8, quebra = 25, alvos = 2 } },
 	serra = { nome = "Taco com serra", tipo = "arma", peso = 2.2, usos = 26, arma = { dano = 62, alcance = 1.85, intervalo = 0.95, folego = 7, meia_abertura = 0.95, atraso = 0.35, empurrao = 0.5, quebra = 35, alvos = 2 } },
 	lanca = { nome = "Lança improvisada", tipo = "arma", peso = 1.3, usos = 16, arma = { dano = 50, alcance = 2.3, intervalo = 0.8, folego = 5, meia_abertura = 0.5, atraso = 0.25, empurrao = 0.5, quebra = 15, alvos = 1, ponta = true } },
+	arco = { nome = "Arco", tipo = "tiro", peso = 0.9, usos = 70, nota = "Segure o clique para puxar a corda." },
+	besta = { nome = "Besta", tipo = "tiro", peso = 2.6, usos = 1, nota = "Forte e silenciosa. Demora a armar." },
+	pistola = { nome = "Pistola", tipo = "tiro", peso = 1.0, usos = 12, nota = "O tiro atrai Ocos de longe." },
+	espingarda = { nome = "Espingarda", tipo = "tiro", peso = 3.2, usos = 5, nota = "De perto, derruba vários." },
+	rifle = { nome = "Rifle", tipo = "tiro", peso = 3.8, usos = 10, nota = "Vai longe e atravessa." },
+	flecha = { nome = "Flecha", tipo = "municao", peso = 0.05, nota = "Para o arco. Dá para recolher." },
+	virote = { nome = "Virote", tipo = "municao", peso = 0.05, nota = "Para a besta. Dá para recolher." },
+	municao_pistola = { nome = "Balas de pistola", tipo = "municao", peso = 0.3, usos = 12 },
+	cartucho = { nome = "Cartuchos", tipo = "municao", peso = 0.3, usos = 6 },
+	municao_rifle = { nome = "Balas de rifle", tipo = "municao", peso = 0.3, usos = 10 },
 	garrafa = { nome = "Garrafa vazia", tipo = "material", peso = 0.1 },
 	madeira = { nome = "Madeira", tipo = "material", peso = 1.2 },
 	sucata = { nome = "Sucata de metal", tipo = "material", peso = 0.9 },
@@ -43,6 +53,7 @@ const ITENS := {
 	mochila = { nome = "Mochila", tipo = "mochila", peso = 0.8, nota = "Aumenta em 6 kg o que se carrega." },
 }
 
+## quantos: quantas unidades saem, se mais de uma.
 ## perto: peças do mapa que precisam estar ao lado. constroi: vai para o bloco livre à frente. pregos: quantos gasta. com: ferramenta necessária, que só se desgasta. barulho: raio em metros.
 const RECEITAS := [
 	{ id = "encher", nome = "Encher na torneira", usa = { garrafa = 1 }, faz = "agua_suja", perto = ["pia", "lavatorio", "banheira"], onde = "ao lado de uma pia ou banheira", segundos = 2 },
@@ -50,6 +61,9 @@ const RECEITAS := [
 	{ id = "curativo", nome = "Fazer curativo", usa = { pano = 2 }, faz = "curativo", segundos = 3 },
 	{ id = "lanca", nome = "Montar lança", usa = { madeira = 1, faca = 1, pano = 1 }, faz = "lanca", segundos = 4 },
 	{ id = "serra", nome = "Montar taco com serra", usa = { madeira = 1, sucata = 2, pano = 1 }, faz = "serra", segundos = 5 },
+	{ id = "arco", nome = "Fazer um arco", usa = { madeira = 2, pano = 2 }, com = "faca", faz = "arco", segundos = 7 },
+	{ id = "flecha", nome = "Fazer 4 flechas", usa = { madeira = 1, sucata = 1 }, com = "faca", faz = "flecha", quantos = 4, segundos = 5 },
+	{ id = "virote", nome = "Fazer 4 virotes", usa = { madeira = 1, sucata = 1 }, com = "martelo", faz = "virote", quantos = 4, segundos = 5, barulho = 6 },
 	{ id = "pregos", nome = "Fazer pregos", usa = { sucata = 1 }, com = "martelo", faz = "pregos", segundos = 4, barulho = 8 },
 	{ id = "cortar", nome = "Cortar madeira", usa = {}, com = "machado", faz = "madeira", perto = ["arvore"], onde = "ao lado de uma árvore", segundos = 6, barulho = 12 },
 	{ id = "bau", nome = "Construir um baú", usa = { madeira = 4 }, pregos = 4, com = "martelo", constroi = "bau", onde = "virado para um lugar livre", segundos = 6, barulho = 12 },
@@ -59,25 +73,24 @@ const RECEITAS := [
 ## Quanto maior o número, mais comum. As chaves são o "tabela_de_saque" das peças no Tiled. vazio: chance de não ter nada.
 const SAQUE := {
 	cozinha = { vazio = 0.15, de = 1, ate = 4, itens = { feijao = 7, sardinha = 6, pao = 4, biscoito = 5, amendoim = 2, maca = 4, banana = 3, cenoura = 3, leite = 3, refrigerante = 4, agua = 6, garrafa = 4, faca = 2, frigideira = 2, rolo = 2, pano = 2, pilha = 1 } },
-	quarto = { vazio = 0.3, de = 1, ate = 3, itens = { pano = 9, chocolate = 3, biscoito = 2, curativo = 2, mochila = 2, violao = 1.2, agua = 2, taco = 0.6, lanterna = 1.4, pilha = 2 } },
+	quarto = { vazio = 0.3, de = 1, ate = 3, itens = { pano = 9, chocolate = 3, biscoito = 2, curativo = 2, mochila = 2, violao = 1.2, agua = 2, taco = 0.6, lanterna = 1.4, pilha = 2, pistola = 0.35, municao_pistola = 0.6 } },
 	sala = { vazio = 0.35, de = 1, ate = 2, itens = { biscoito = 4, chocolate = 4, refrigerante = 4, pano = 4, violao = 1.5, garrafa = 2, taco = 0.6, lanterna = 1, pilha = 2 } },
 	banheiro = { vazio = 0.2, de = 1, ate = 3, itens = { curativo = 7, pano = 6, kit = 1.5, garrafa = 2 } },
 	lavanderia = { vazio = 0.25, de = 1, ate = 3, itens = { pano = 10, garrafa = 3, martelo = 1 } },
-	galpao = { vazio = 0.2, de = 1, ate = 3, itens = { madeira = 9, pregos = 3.5, sucata = 6, pano = 3, martelo = 1.5, enxada = 1.2, pa = 1.2, garrafa = 3, feijao = 2, agua = 1.5 } },
+	galpao = { vazio = 0.2, de = 1, ate = 3, itens = { madeira = 9, pregos = 3.5, sucata = 6, pano = 3, martelo = 1.5, enxada = 1.2, pa = 1.2, garrafa = 3, feijao = 2, agua = 1.5, arco = 0.4, flecha = 2, espingarda = 0.25, cartucho = 0.6 } },
 	ferramentas = { vazio = 0, de = 2, ate = 4, itens = { martelo = 4, sucata = 6, madeira = 5, pa = 2, enxada = 2, machado = 1.2, pano = 3, serra = 0.6, pregos = 6, lanterna = 1.5 } },
 	lenha = { vazio = 0, de = 2, ate = 4, itens = { madeira = 10, machado = 1, cogumelo = 2 } },
-	acampamento = { vazio = 0, de = 3, ate = 5, itens = { agua = 5, feijao = 5, sardinha = 4, chocolate = 3, curativo = 3, mochila = 2.5, faca = 2.5, machado = 1.5, kit = 1, lanterna = 3, pilha = 2 } },
-	carro = { vazio = 0.35, de = 1, ate = 3, itens = { agua = 4, refrigerante = 4, biscoito = 4, pano = 4, kit = 1.5, sucata = 4, martelo = 1.5, taco = 1, mochila = 1, lanterna = 1.5, pilha = 1.5 } },
+	# "sempre": provisório, para testar as armas da etapa 5 no mapa de teste. Na Vila, elas voltam a ser raras.
+	acampamento = { vazio = 0, de = 3, ate = 5, sempre = { arco = 1, flecha = 10, besta = 1, virote = 6, pistola = 1, municao_pistola = 2, espingarda = 1, cartucho = 2, rifle = 1, municao_rifle = 1 }, itens = { agua = 5, feijao = 5, sardinha = 4, chocolate = 3, curativo = 3, mochila = 2.5, faca = 2.5, machado = 1.5, kit = 1, lanterna = 3, pilha = 2 } },
+	carro = { vazio = 0.35, de = 1, ate = 3, itens = { agua = 4, refrigerante = 4, biscoito = 4, pano = 4, kit = 1.5, sucata = 4, martelo = 1.5, taco = 1, mochila = 1, lanterna = 1.5, pilha = 1.5, pistola = 0.2, municao_pistola = 0.5 } },
 	lixo = { vazio = 0.3, de = 1, ate = 3, itens = { garrafa = 9, sucata = 6, pano = 4, sardinha = 2, madeira = 3 } },
 	bolsos = { vazio = 0.7, de = 1, ate = 1, itens = { pano = 6, biscoito = 3, chocolate = 2, garrafa = 2, curativo = 1.5, faca = 0.8, sucata = 2 } },
 }
 
 ## O que cada um traz no bolso ao entrar no mundo.
 const COMECO := {
-	dandara = ["agua", "biscoito", "curativo", "curativo"],
-	tonho = ["agua", "biscoito", "martelo", "pregos"],
-	jade = ["agua", "chocolate", "mochila"],
-	caio = ["agua", "biscoito", "faca", "lanterna"],
+	dandara = ["agua", "biscoito", "curativo", "curativo", "faca"],
+	caio = ["agua", "biscoito", "martelo", "pregos", "lanterna"],
 }
 
 
@@ -139,6 +152,9 @@ static func lugar_para_construir(m: Mapa, x: float, z: float, direcao: float) ->
 static func sortear(tabela: String, sorte: Callable = randf) -> Array[String]:
 	var r: Array[String] = []
 	var t: Dictionary = SAQUE.get(tabela, {})
+	for id: String in t.get("sempre", {}):
+		for i in t.sempre[id]:
+			r.append(id)
 	if t.is_empty() or sorte.call() < t.vazio:
 		return r
 	var total := 0.0
@@ -158,6 +174,10 @@ static func usos(tipo: String) -> int:
 
 static func arma(tipo: String) -> Dictionary:
 	return ITENS[tipo].get("arma", {}) if ITENS.has(tipo) else {}
+
+## Dá para empunhar: arma de mão ou de atirar.
+static func empunha(tipo: String) -> bool:
+	return ITENS.has(tipo) and ITENS[tipo].tipo in ["arma", "tiro"]
 
 ## "tipos": nomes dos itens carregados.
 static func peso(tipos: Array) -> float:

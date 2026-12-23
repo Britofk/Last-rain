@@ -10,7 +10,7 @@ const REPETIR := 0.1
 const VISTA := 34.0
 ## Ocos atrás do personagem só são percebidos até esta distância.
 const NUCA := 7.0
-const FAZENDO := ["", "Vasculhando", "Comendo", "Bebendo", "Tratando a ferida", "Fazendo", "Pregando a tábua", "Tirando", "Construindo"]
+const FAZENDO := ["", "Vasculhando", "Comendo", "Bebendo", "Tratando a ferida", "Fazendo", "Pregando a tábua", "Tirando", "Construindo", "Recarregando"]
 
 ## O que cada corpo tinha da última vez, para notar o que mudou.
 class Corpo:
@@ -63,6 +63,11 @@ var _enviado_em := 0.0
 var _agenda := []
 var _dica_em := 0.0
 var _no_chao := Itens3D.new()
+var _voos := Voos.new()
+var _linha := Mira.new()
+## Mirando agora, neste jogo: { desde, feridas, puxou }; vazio sem mirar. O servidor confirma um instante depois.
+var _mira := {}
+var _mirou_em := 0.0
 var _saque: Array[Itens.Recipiente] = []
 var _moveis: Array[Movel] = []
 ## Móvel aberto no painel, ou sendo vasculhado para abrir.
@@ -74,6 +79,9 @@ var _mao := {}
 
 func _ready() -> void:
 	add_child(_no_chao)
+	add_child(_voos)
+	add_child(_linha)
+	_voos.soar = som.tocar
 	_saque = Itens.recipientes(cenario.mapa)
 	_moveis = Movel.listar(cenario.mapa)
 	Rede.passou.connect(_ler_estado)
@@ -81,6 +89,9 @@ func _ready() -> void:
 	entrada.esquivar.connect(func() -> void: _agir("esquivar"))
 	entrada.interagir.connect(_interagir)
 	entrada.atacar.connect(_atacar)
+	entrada.soltar.connect(_atirar)
+	entrada.cancelar.connect(_baixar)
+	entrada.recarregar.connect(_recarregar)
 	entrada.mochila.connect(_mochila)
 	entrada.fechar.connect(_fechar_painel)
 	entrada.trocar_arma.connect(_trocar_arma)
@@ -217,15 +228,32 @@ func _ler_jogador(c: Corpo, j: Estado.Jogador, eu: bool) -> void:
 	if tarefa_nova:
 		match j.tarefa:
 			T.NENHUMA: b.soltar()
-			T.COMER:
-				toca.call("come", 1, 8)
-				_depois(func() -> void: if c.antes.tarefa == T.COMER: toca.call("come", 0.8, 8), 1.0)
+			T.COMER: # um som a cada mordida
+				for i in Bracos.BOCADOS:
+					_depois(_se(c, T.COMER, toca.bind("come", 0.9, 8)), (i + 0.45) / Bracos.BOCADOS * Regras.DEMORA.comer)
 			T.VASCULHAR: toca.call("abre_movel", 1, 10)
-			T.BEBER: toca.call("garrafa", 1, 10)
+			T.BEBER:
+				toca.call("garrafa", 1, 10)
+				for i in 4:
+					_depois(_se(c, T.BEBER, toca.bind("gole", 0.9, 8)), 0.65 + i * 0.38)
+			T.RECARREGAR:
+				toca.call({ besta = "besta_arma", espingarda = "cartucho" }.get(na_mao, "recarrega"), 1, 14)
 			T.PREGAR, T.CONSTRUIR: c.marteladas = 0
 			_: toca.call("pano", 1, 10)
 	c.antes.tarefa = j.tarefa
 	c.antes.tarefa_em = j.tarefa_em
+	if c.mudou(j, "mirando") and j.mirando and na_mao == "arco":
+		toca.call("arco_puxa", 0.9, 9)
+	if c.mudou(j, "tiros"):
+		var arma_de_tiro := na_mao if na_mao else "arco" # o arco pode ter quebrado neste tiro
+		var direcao := j.direcao
+		_depois(func() -> void:
+			b.bracos.atirou()
+			toca.call({ arco = "arco_solta", besta = "besta" }.get(arma_de_tiro, "tiro_" + arma_de_tiro), 1, 45 if Tiro.arma(arma_de_tiro).has("bala") else 16)
+			if Tiro.arma(arma_de_tiro).has("bala"):
+				_voos.clarao(aqui.x, aqui.y, direcao))
+		if arma_de_tiro == "espingarda":
+			_depois(toca.bind("bomba", 0.9, 12), 0.45)
 	if c.mudou(j, "gestos"):
 		b.tocar("Mexer", 1.9)
 	if c.mudou(j, "golpes"):
@@ -242,6 +270,13 @@ func _ler_jogador(c: Corpo, j: Estado.Jogador, eu: bool) -> void:
 	if not j.vida:
 		b.cair()
 	b.visible = not j.virou
+
+## Só faz se ele ainda estiver na mesma tarefa.
+func _se(c: Corpo, tarefa: int, f: Callable) -> Callable:
+	var em: int = Rede.estado.tick
+	return func() -> void:
+		if c.antes.get("tarefa") == tarefa and c.antes.get("tarefa_em", em) == em or (c.antes.get("tarefa") == tarefa and absi(c.antes.get("tarefa_em", 0) - em) < 3):
+			f.call()
 
 func _ler_oco(c: Corpo, o: Estado.Oco) -> void:
 	var b := c.boneco
@@ -274,6 +309,7 @@ func _ler_oco(c: Corpo, o: Estado.Oco) -> void:
 		som.tocar("acerto", aqui)
 		if o.vivo:
 			_falar(c, aqui, "oco_dor", 0.8)
+	b.cravar(o.flechas)
 	if c.mudou(o, "cacando") and o.cacando:
 		_falar(c, aqui, "oco_nota", 1, 16)
 		c.geme_em = randf_range(2, 5)
@@ -386,10 +422,12 @@ func _process(dt: float) -> void:
 		if c.nova:
 			c.nova = false
 			c.boneco.rotation.y = p.direcao
-		c.boneco.virar(p.direcao, dt)
+		var meu_alvo: float = _mirar(j, p.pos, dt) if id == Rede.eu else INF
+		c.boneco.virar(p.direcao if meu_alvo == INF else meu_alvo, dt * (1.0 if meu_alvo == INF else 1.6))
+		_mover_bracos(c, j, servidor, id == Rede.eu)
 		if j.tarefa and not c.boneco.ocupado():
 			var obra: bool = j.tarefa in [T.PREGAR, T.CONSTRUIR]
-			if not obra: c.boneco.tocar("Consumir" if j.tarefa in [T.COMER, T.BEBER] else "Mexer", 0.8)
+			if not obra and not j.tarefa in [T.COMER, T.BEBER, T.RECARREGAR]: c.boneco.tocar("Mexer", 0.8)
 		if j.tarefa in [T.PREGAR, T.CONSTRUIR]:
 			var n := floori((t / Regras.PASSO - j.tarefa_em) / Regras.TPS * 1.6 + 0.4)
 			if n > c.marteladas:
@@ -407,6 +445,7 @@ func _process(dt: float) -> void:
 			_dentro = cenario.atualizar(aqui, Vector2(palco.centro.x, palco.centro.z))
 			som.ouvir(aqui.x, aqui.y)
 		_pisar(c, j)
+	_voos.atualizar(Rede.estado.tiros, t)
 	cenario.esquadrias.animar(dt)
 	palco.atualizar(dt)
 	_mostrar_ocos(dt, t, eu, aqui, olhar)
@@ -526,6 +565,14 @@ func _aconselhar() -> void:
 			d.append(["F", "tirar os cacos"])
 	elif _fogueira_perto(eu) >= 0 and not eu.tarefa:
 		d.append(["X", "desmanchar a fogueira"])
+	var a_mao := Tiro.arma(eu.tipo_na_mao())
+	if a_mao and d.size() < 2:
+		if _mira:
+			d.append_array([["Solte", "atirar"], ["Botão direito", "baixar"]])
+		elif a_mao.has("pente") and eu.itens[eu.mao].usos == 0:
+			d.append(["T", "recarregar"] if a_mao.municao in eu.tipos() else ["!", "sem " + Itens.ITENS[a_mao.municao].nome.to_lower()])
+		else:
+			d.append(["Segure o clique", "puxar a corda" if eu.tipo_na_mao() == "arco" else "mirar"])
 	hud.dicas(d)
 
 func _pode_pregar(eu: Estado.Jogador) -> bool:
@@ -614,6 +661,9 @@ func _atacar(ponto: Vector2) -> void:
 	var eu := _eu()
 	if not eu or not eu.vida:
 		return
+	if ponto != Vector2.INF and Tiro.arma(eu.tipo_na_mao()):
+		_apontar(eu)
+		return
 	var aqui := Vector2(_corpos[Rede.eu].boneco.position.x, _corpos[Rede.eu].boneco.position.z)
 	var alvo := Vector2.INF
 	if ponto != Vector2.INF:
@@ -630,6 +680,99 @@ func _atacar(ponto: Vector2) -> void:
 			if o:
 				alvo = o.centro()
 	Rede.pedir("atacar", { direcao = eu.direcao if alvo == Vector2.INF else atan2(alvo.x - aqui.x, alvo.y - aqui.y) })
+
+# ---------- atirar ----------
+
+## Clique com arma de atirar: começa a puxar a corda ou a mirar. Vazia, recarrega.
+func _apontar(eu: Estado.Jogador) -> void:
+	var a := Tiro.arma(eu.tipo_na_mao())
+	if a.has("pente") and eu.itens[eu.mao].usos == 0:
+		som.tocar("vazio", Vector2(eu.x, eu.z))
+		_recarregar()
+	elif not a.has("pente") and not a.municao in eu.tipos():
+		hud.avisar("Acabaram as flechas. Recolha as que caíram ou faça mais com madeira e sucata.")
+	elif not eu.acao in [A.TRANSPOR, A.ESQUIVAR, A.PULAR]:
+		_mira = { desde = Rede.agora(), feridas = eu.feridas, arma = eu.mao, valeu = false }
+		entrada.mirando = true
+		_mirou_em = 0.0
+
+func _recarregar() -> void:
+	var eu := _eu()
+	if not eu or not eu.vida:
+		return
+	var a := Tiro.arma(eu.tipo_na_mao())
+	if not a.has("pente"):
+		return
+	_baixar()
+	if not a.municao in eu.tipos():
+		hud.avisar("Sem %s." % Itens.ITENS[a.municao].nome.to_lower())
+	else:
+		Rede.pedir("recarregar")
+
+func _baixar() -> void:
+	if _mira:
+		Rede.pedir("baixar")
+		_soltar_mira()
+
+func _soltar_mira() -> void:
+	_mira = {}
+	entrada.mirando = false
+	_linha.hide()
+	hud.medidor.hide()
+	palco.espiar(Vector2.ZERO)
+
+func _atirar() -> void:
+	if _mira:
+		Rede.pedir("atirar", { direcao = _direcao_do_ponteiro() })
+		_soltar_mira()
+
+func _direcao_do_ponteiro() -> float:
+	var b: Boneco = _corpos[Rede.eu].boneco
+	var p := palco.no_mundo(entrada.ponteiro)
+	return atan2(p.x - b.position.x, p.y - b.position.z)
+
+## A cada quadro com a arma apontada: linha pontilhada, medidor e câmera. Devolve para onde olhar, ou INF sem mirar.
+func _mirar(j: Estado.Jogador, pos: Vector3, dt: float) -> float:
+	if _mira.is_empty():
+		return INF
+	var passou := Rede.agora() - float(_mira.desde)
+	_mira.valeu = _mira.valeu or j.mirando
+	# O servidor não aceitou ou baixou a arma: morreu, trocou de arma, rolou.
+	if not j.vida or j.mao != _mira.arma or (not j.mirando and (_mira.valeu or passou > 1.0)):
+		_soltar_mira()
+		return INF
+	if j.feridas != _mira.feridas: # a mordida faz perder a força
+		_mira.feridas = j.feridas
+		_mira.desde = Rede.agora()
+		passou = 0.0
+	var direcao := _direcao_do_ponteiro()
+	if Rede.agora() - _mirou_em > 0.08:
+		_mirou_em = Rede.agora()
+		Rede.pedir("mirar", { direcao = direcao })
+	var tipo := j.tipo_na_mao()
+	var cansado: bool = j.folego < Regras.FOLEGO.recuperado and j.forca <= 50 and passou > Tiro.arma(tipo).puxar
+	var forca := Tiro.forca(Tiro.arma(tipo), passou, cansado)
+	_mira.forca = forca
+	var corpos := []
+	for id: String in _ocos:
+		if _ocos[id].vivo and _ocos[id].visto > 0.5:
+			corpos.append(Vector2(_ocos[id].boneco.position.x, _ocos[id].boneco.position.z))
+	var fim := _linha.mostrar(cenario.terreno, tipo, forca, pos.x, pos.z, direcao, _ultimo.anda(), corpos, dt)
+	hud.medidor.mostrar(entrada.ponteiro, tipo == "arco", forca, fim.metros, cansado)
+	palco.espiar((palco.no_mundo(entrada.ponteiro) - Vector2(palco.centro.x, palco.centro.z)) * 0.6)
+	return direcao
+
+## Conta ao corpo o que as mãos fazem: mirar, recarregar, comer ou beber.
+func _mover_bracos(c: Corpo, j: Estado.Jogador, servidor: float, eu: bool) -> void:
+	var b := c.boneco
+	var feito := clampf((servidor / Regras.PASSO - j.tarefa_em) / maxf(1, j.tarefa_dura), 0, 1)
+	b.bracos.mirando = not _mira.is_empty() if eu else j.mirando
+	b.bracos.forca = _mira.get("forca", 0.0) if eu else j.forca / 100.0
+	b.bracos.recarga = feito if j.tarefa == T.RECARREGAR else -1.0
+	b.bracos.carregada = j.itens.has(j.mao) and j.itens[j.mao].usos > 0
+	b.consumir(j.usando if j.tarefa in [T.COMER, T.BEBER] else "", feito)
+	var anda := Vector2(b.position.x, b.position.z) - c.pisou
+	b.de_costas(b.bracos.mirando and anda.dot(Vector2(sin(b.rotation.y), cos(b.rotation.y))) < -0.002)
 
 func _acender() -> void:
 	var eu := _eu()
@@ -661,7 +804,7 @@ func _trocar_arma() -> void:
 	var eu := _eu()
 	if not eu or not eu.vida:
 		return
-	var armas := eu.itens.keys().filter(func(k: String) -> bool: return not Itens.arma(eu.itens[k].tipo).is_empty())
+	var armas := eu.itens.keys().filter(func(k: String) -> bool: return Itens.empunha(eu.itens[k].tipo))
 	var i := armas.find(eu.mao) + 1
 	var qual: String = armas[i] if i < armas.size() else eu.mao
 	if qual:
@@ -724,9 +867,5 @@ func _informar() -> void:
 	hud.lista(Rede.estado.jogadores, Rede.eu)
 	var livres := []
 	if eu.virou:
-		var usados := Rede.estado.mortos.duplicate()
-		for j: Estado.Jogador in Rede.estado.jogadores.values():
-			if j.vida:
-				usados.append(j.personagem)
-		livres = Regras.PERSONAGENS.map(func(p: Dictionary) -> String: return p.id).filter(func(id: String) -> bool: return not id in usados)
+		livres = Regras.PERSONAGENS.map(func(p: Dictionary) -> String: return p.id)
 	hud.morte(eu, livres)

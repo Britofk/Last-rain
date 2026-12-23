@@ -163,30 +163,59 @@ func golpear(x: float, z: float, direcao: float, g: Dictionary) -> int:
 		if not c.vivo or (d > 0.4 and Regras.entre_angulos(atan2(dx, dz), direcao) > g.meia_abertura) or not _mapa.linha_livre(x, z, c.x, c.z, 0.05):
 			continue
 		atingidos += 1
-		m.vida -= g.dano * (2 if _agora < m.caido_ate else 1) # caído, leva o dobro
-		c.feridas = (c.feridas + 1) & 255
-		var ao := Vector2(dx, dz) / d if d > 0.0 else Vector2.ZERO
-		if not m.travessia:
-			_empurrar(c, ao.x * g.empurrao, ao.y * g.empurrao)
-		m.parado_ate = maxf(m.parado_ate, _agora + 9)
-		m.morde_em = 0.0
-		_avisar(m, x, z)
-		if g.get("derruba", false) and m.vida > 0 and not m.travessia:
-			c.direcao = atan2(-dx, -dz) # cai de costas, de frente para quem empurrou
-			m.voo = ao
-			m.voo_ate = _agora + Regras.EMPURRAO.voo * TPS
-			m.caido_ate = _agora + Regras.EMPURRAO.caido * TPS
-			m.derrubado_ate = m.caido_ate
-			m.parado_ate = m.caido_ate
-		if m.vida <= 0:
-			c.vivo = false
-			c.acao = Regras.Acao.PARADO
-			m.some_em = _agora + CORPO_NO_CHAO
-			if morreu.is_valid():
-				morreu.call(m.id, c.x, c.z)
-			if m.repoe:
-				_reposicoes.append(_agora + REPOSICAO)
+		_atingir(m, x, z, g)
 	return atingidos
+
+## Fere um Oco com um golpe ou tiro vindo de (x, z). Caído, leva o dobro.
+func _atingir(m: Mente, x: float, z: float, g: Dictionary) -> void:
+	var c := m.corpo
+	var ao := Vector2(c.x - x, c.z - z).normalized()
+	m.vida -= g.dano * (2 if _agora < m.caido_ate else 1)
+	c.feridas = (c.feridas + 1) & 255
+	if not m.travessia:
+		_empurrar(c, ao.x * g.empurrao, ao.y * g.empurrao)
+	m.parado_ate = maxf(m.parado_ate, _agora + 9)
+	m.morde_em = 0.0
+	_avisar(m, x, z)
+	if g.get("derruba", false) and m.vida > 0 and not m.travessia:
+		c.direcao = atan2(-ao.x, -ao.y) # cai de costas, de frente para quem empurrou
+		m.voo = ao
+		m.voo_ate = _agora + Regras.EMPURRAO.voo * TPS
+		m.caido_ate = _agora + Regras.EMPURRAO.caido * TPS
+		m.derrubado_ate = m.caido_ate
+		m.parado_ate = m.caido_ate
+	if m.vida <= 0:
+		c.vivo = false
+		c.acao = Regras.Acao.PARADO
+		m.some_em = _agora + CORPO_NO_CHAO
+		if morreu.is_valid():
+			morreu.call(m.id, c.x, c.z)
+		if m.repoe:
+			_reposicoes.append(_agora + REPOSICAO)
+
+## Ocos no caminho de um tiro entre "de" e "ate" metros, do mais perto ao mais longe: [{ d, id, centro }].
+## "altura" recebe a distância e devolve a altura do projétil. Os que estão caídos só são pegos por baixo ou de perto.
+func no_caminho(x: float, z: float, direcao: float, de: float, ate: float, altura: Callable) -> Array:
+	var r := []
+	for m: Mente in mentes.values():
+		if not m.corpo.vivo:
+			continue
+		var d := Tiro.acerta(x, z, direcao, m.corpo.x, m.corpo.z)
+		if d <= de or d > ate:
+			continue
+		var h: float = Tiro.CORPO.caido if _agora < m.caido_ate else Tiro.CORPO.em_pe
+		if altura.call(d) > h and d > 2.5:
+			continue
+		r.append({ d = d, id = m.id, centro = Tiro.acerta(x, z, direcao, m.corpo.x, m.corpo.z, Tiro.CORPO.cabeca) != INF })
+	r.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.d < b.d)
+	return r
+
+## Um tiro acertou este Oco. Devolve verdadeiro se ele morreu.
+func alvejar(id: String, x: float, z: float, g: Dictionary) -> bool:
+	var m: Mente = mentes.get(id)
+	if m and m.corpo.vivo:
+		_atingir(m, x, z, g)
+	return not m or not m.corpo.vivo
 
 ## Horda: os Ocos mais próximos, e alguns novos, vão procurar em volta de (x, z).
 func horda(quantos: int, x: float, z: float, presas: Array[Presa]) -> int:

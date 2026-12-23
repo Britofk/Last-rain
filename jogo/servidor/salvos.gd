@@ -51,7 +51,7 @@ static func listar() -> Array[Dictionary]:
 			continue
 		var d := ler(n.get_basename())
 		if d:
-			r.append({ arquivo = n.get_basename(), nome = d.nome, minutos = d.mundo.minutos, salvo_em = d.salvo_em, mortos = d.mundo.mortos, donos = _donos(d.mundo) })
+			r.append({ arquivo = n.get_basename(), nome = d.nome, minutos = d.mundo.minutos, salvo_em = d.salvo_em, donos = _donos(d.mundo) })
 	r.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.salvo_em > b.salvo_em)
 	return r
 

@@ -12,7 +12,7 @@ const SEGUNDOS_PARA_RECONECTAR := 60
 const MAX_NOME := 16
 
 enum Acao { PARADO, ANDAR, CORRER, PULAR, AGACHADO, ANDAR_AGACHADO, TRANSPOR, CAIDO, ESQUIVAR, DERRUBADO }
-enum Tarefa { NENHUMA, VASCULHAR, COMER, BEBER, CURAR, FABRICAR, PREGAR, DESPREGAR, CONSTRUIR }
+enum Tarefa { NENHUMA, VASCULHAR, COMER, BEBER, CURAR, FABRICAR, PREGAR, DESPREGAR, CONSTRUIR, RECARREGAR }
 enum Desvio { ROLAR, RECUO, ESQUERDA, DIREITA }
 enum Oco { COMUM, ENCHARCADO, GRITADOR }
 ## Estado de porta e janela. Janela quebrada tem cacos presos na moldura: passar corta.
@@ -61,7 +61,7 @@ const MORDIDA := { alcance = 1.05, alcance_final = 1.4, atraso = 0.4, intervalo 
 ## Pancada de um Oco em porta ou janela.
 const BATIDA := { dano = 5.0, intervalo = 1.2 }
 ## Fôlego, de 0 a 100, por segundo ou por ação. Sem fôlego, só volta a correr a partir de "recuperado".
-const FOLEGO := { correr = 6.0, pular = 5.0, transpor = 6.0, golpe = 4.0, esquiva = 10.0, parado = 9.0, andando = 5.0, recuperado = 25.0 }
+const FOLEGO := { correr = 6.0, pular = 5.0, transpor = 6.0, golpe = 4.0, esquiva = 10.0, puxar = 3.0, segurar = 7.0, parado = 9.0, andando = 5.0, recuperado = 25.0 }
 const AGACHADO_VELOCIDADE := 0.95
 ## Cortes ao passar por uma janela com cacos. "sangra": pontos de vida perdidos, um por segundo.
 const CACOS := { chance = 0.6, dano = 6, sangra = 8 }
@@ -73,17 +73,18 @@ const CORPO := {
 	volta = 8.0, sem_comida = 10.0, sem_agua = 6.0, doente = 4.0, cura = 0.4, # segundos por ponto de vida
 }
 ## Segundos que cada coisa leva. Andar interrompe.
-const DEMORA := { vasculhar = 1.6, comer = 2.0, beber = 1.6, curar = 3.0, pregar = 3.0, despregar = 2.0 }
+const DEMORA := { vasculhar = 1.6, comer = 3.0, beber = 2.4, curar = 3.0, pregar = 3.0, despregar = 2.0 }
 
 ## "constroi": multiplica a vida das tábuas. "carga": quilos sem mochila. "tratamento": multiplica o tempo dos curativos. "barulho": o raio dos passos.
 const PERSONAGENS := [
-	{ id = "dandara", nome = "Dandara", papel = "Enfermeira, 29", detalhe = "Cura mais rápido, carrega menos", modelo = "Sam", andar = 1.6, correr = 4.0, vida = 100, barulho = 1.0, carga = 11.0, tratamento = 0.6 },
-	{ id = "tonho", nome = "Tonho", papel = "Pedreiro, 54", detalhe = "Corre menos, constrói melhor", modelo = "Shaun", andar = 1.6, correr = 3.4, vida = 100, barulho = 1.0, carga = 15.0, tratamento = 1.0, constroi = 1.5 },
-	{ id = "jade", nome = "Jade", papel = "Entregadora, 19", detalhe = "Rápida e silenciosa, mas frágil", modelo = "Lis", andar = 1.6, correr = 4.6, vida = 75, barulho = 0.75, carga = 15.0, tratamento = 1.0 },
-	{ id = "caio", nome = "Caio", papel = "Mecânico, 33", detalhe = "Vai consertar veículos", modelo = "Matt", andar = 1.6, correr = 4.0, vida = 100, barulho = 1.0, carga = 15.0, tratamento = 1.0 },
+	{ id = "dandara", nome = "Dandara", papel = "Enfermeira, 29", detalhe = "Cura mais rápido, carrega menos", modelo = "Dandara", andar = 1.6, correr = 4.0, vida = 100, barulho = 1.0, carga = 11.0, tratamento = 0.6 },
+	{ id = "caio", nome = "Caio", papel = "Mecânico, 33", detalhe = "Constrói melhor", modelo = "Caio", andar = 1.6, correr = 4.0, vida = 100, barulho = 1.0, carga = 15.0, tratamento = 1.0, constroi = 1.5 },
 ]
+## Quem existia nos mundos salvos antes de o jogo ter só dois personagens.
+const ANTIGOS := { jade = "dandara", tonho = "caio" }
 
 static func personagem(id: Variant) -> Dictionary:
+	id = ANTIGOS.get(id, id)
 	for p: Dictionary in PERSONAGENS:
 		if id is String and p.id == id:
 			return p

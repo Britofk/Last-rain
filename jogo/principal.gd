@@ -69,14 +69,13 @@ func _ready() -> void:
 	espera.queue_free()
 
 func _criar(arquivo: String, nome: String, personagem: String) -> void:
-	var erro := Rede.criar(Regras.PORTA_PADRAO, arquivo, "Mundo de " + nome.strip_edges())
+	var erro := Rede.criar(Rede.porta_padrao, arquivo, "Mundo de " + nome.strip_edges())
 	if erro:
 		_menu.avisar(erro)
 	else:
 		Rede.entrar(nome, personagem)
 
-func _soube(ocupados: Array, quantos: int) -> void:
-	_menu.ocupados(ocupados)
+func _soube(quantos: int) -> void:
 	_menu.avisar("Este mundo já tem quatro jogadores." if quantos >= Regras.MAX_JOGADORES else "")
 
 func _jogar() -> void:
@@ -117,7 +116,6 @@ func _voltar(motivo: String) -> void:
 		_som.fundo(fundo, 0)
 	_menu.mundos(Salvos.listar())
 	_menu.show()
-	_menu.ocupados([])
 	_menu.avisar(motivo)
 
 func _process(dt: float) -> void:

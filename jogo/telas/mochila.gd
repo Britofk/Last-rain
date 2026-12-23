@@ -59,7 +59,9 @@ func _carrega(v: VBoxContainer, eu: Estado.Jogador, ferido: bool, movel: Itens.R
 	_lista(v, eu.itens, eu.mao, "Nada nos bolsos.", func(id: String, i: Estado.Item) -> Array:
 		var tipo: String = Itens.ITENS[i.tipo].tipo
 		var l := []
-		if tipo == "arma":
+		if tipo == "tiro" and id == eu.mao and Tiro.arma(i.tipo).has("pente") and i.usos < Tiro.arma(i.tipo).pente and Tiro.arma(i.tipo).municao in eu.tipos():
+			l.append(["Recarregar", "recarregar", {}, "Item"])
+		if tipo in ["arma", "tiro"]:
 			l.append(["Tirar da mão" if id == eu.mao else "Empunhar", "usar", { item = id }, "Item"])
 		elif VERBO.has(tipo) and (tipo != "cura" or ferido):
 			l.append([VERBO[tipo], "usar", { item = id }, "Item"])
@@ -116,7 +118,7 @@ func _lista(v: VBoxContainer, itens: Dictionary, mao: String, vazio: String, aco
 	var grupos := {}
 	for id: String in itens:
 		var i: Estado.Item = itens[id]
-		grupos.get_or_add(id if Itens.arma(i.tipo) else "%s/%d" % [i.tipo, i.usos], []).append(id)
+		grupos.get_or_add(id if Itens.empunha(i.tipo) else "%s/%d" % [i.tipo, i.usos], []).append(id)
 	for g: Array in grupos.values():
 		var id: String = g[0]
 		var i: Estado.Item = itens[id]
@@ -165,6 +167,10 @@ static func _efeitos(i: Estado.Item) -> Array:
 	var d: Dictionary = Itens.ITENS[i.tipo]
 	if d.has("arma"):
 		return ["Estado %d%%" % roundi(100.0 * i.usos / Itens.usos(i.tipo))]
+	if d.tipo == "tiro":
+		return ["%d de %d tiros" % [i.usos, Tiro.arma(i.tipo).pente] if Tiro.arma(i.tipo).has("pente") else "Estado %d%%" % roundi(100.0 * i.usos / Itens.usos(i.tipo)), d.nota]
+	if d.tipo == "municao" and Itens.usos(i.tipo) > 1:
+		return ["%d tiros" % i.usos]
 	if i.tipo == "lanterna":
 		return ["Bateria %d%%" % i.usos, d.nota]
 	if i.tipo == "pregos":

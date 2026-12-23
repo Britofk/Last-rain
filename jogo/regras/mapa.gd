@@ -21,6 +21,8 @@ var pulavel := PackedByteArray()
 var opaco := PackedByteArray()
 var fina := PackedByteArray()
 var moita := PackedByteArray()
+## Janela fechada só com vidro: quebra com um tiro (ver Movel.aplicar).
+var vidro := PackedByteArray()
 ## Baús e fogueiras feitos pelos jogadores: bloco -> tipo.
 var construidos := {}
 
@@ -78,13 +80,13 @@ static func _props(o: Dictionary) -> Dictionary:
 func dimensionar(l: int, f: int) -> void:
 	largura = l
 	fundo = f
-	solido.resize(l * f); pulavel.resize(l * f); opaco.resize(l * f); fina.resize(l * f); moita.resize(l * f)
+	solido.resize(l * f); pulavel.resize(l * f); opaco.resize(l * f); fina.resize(l * f); moita.resize(l * f); vidro.resize(l * f)
 
 ## Cópia em que portas e janelas podem mudar, todas fechadas.
 func terreno() -> Mapa:
 	var t := Mapa.new()
 	t.largura = largura; t.fundo = fundo; t.pecas = pecas; t.camadas = camadas; t.zonas = zonas
-	t.solido = solido.duplicate(); t.pulavel = pulavel.duplicate(); t.opaco = opaco.duplicate(); t.fina = fina; t.moita = moita
+	t.solido = solido.duplicate(); t.pulavel = pulavel.duplicate(); t.opaco = opaco.duplicate(); t.fina = fina; t.moita = moita; t.vidro = vidro.duplicate()
 	for o in Movel.listar(self):
 		o.aplicar(t, 0)
 	return t

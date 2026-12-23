@@ -1,22 +1,20 @@
 extends "res://testes/ajuda.gd"
 
 func teste_entrada() -> void:
-	novo(["jade"])
-	t.ok(w.entrar("B", "jade").contains("já é de outra pessoa") and w.entrar("B", "ninguem").contains("Escolha") and w.entrar("B", null).begins_with("!"))
-	for p in ["tonho", "dandara", "caio"]:
-		t.ok(not w.entrar(p, p).begins_with("!"))
-	t.ok(w.entrar("E", "jade").begins_with("!"))
+	novo(["dandara"])
+	t.ok(w.entrar("B", "ninguem").contains("Escolha") and w.entrar("B", null).begins_with("!"))
+	for nome: String in ["Tonho", "Jade", "Caio"]: # o mesmo corpo serve a mais de uma pessoa
+		t.ok(not w.entrar(nome, "caio").begins_with("!"))
+	t.ok(w.entrar("E", "dandara").contains("quatro"))
 	w.sair("2")
-	t.ok(w.entrar("  <b>Zé[/b]\n ", "tonho").begins_with("!"), "o personagem de quem saiu fica guardado")
-	t.igual(w.ocupados("tonho").size(), 3)
-	t.ok(w.entrar("jade", "tonho").contains("esse nome"))
-	var id := w.entrar(" Tonho ", "jade")
-	t.igual(w.estado.jogadores[id].personagem, "tonho", "volta com o que é dele")
+	t.ok(w.entrar("jade", "caio").contains("esse nome"))
+	var id := w.entrar(" Tonho ", "dandara")
+	t.igual(w.estado.jogadores[id].personagem, "caio", "volta com o que é dele")
 	w._ferir("1", 999)
 	rodar(5)
 	w.sair("1")
 	novo(["caio"])
-	t.igual(w.estado.jogadores[w.entrar("  <b>Zé[/b]\n ", "tonho")].nome, "bZé/b")
+	t.igual(w.estado.jogadores[w.entrar("  <b>Zé[/b]\n ", "caio")].nome, "bZé/b")
 
 func teste_queda_e_volta() -> void:
 	var j: Estado.Jogador = novo(["caio", "jade"])[0]
@@ -30,7 +28,7 @@ func teste_queda_e_volta() -> void:
 	rodar(61)
 	t.ok(not w.estado.jogadores.has("1") and w.estado.chao.is_empty() and w.ausentes.has("caio"))
 	w.caiu("2")
-	t.igual(w.entrar("jade", "tonho"), "2", "fechou e abriu o jogo dentro do minuto")
+	t.igual(w.entrar("jade", "caio"), "2", "fechou e abriu o jogo dentro do minuto")
 	t.ok(w.estado.jogadores["2"].conectado)
 
 func teste_corre_cansa_e_para_sem_comando() -> void:
@@ -135,7 +133,7 @@ func teste_vasculhar_e_dividir() -> void:
 	t.ok(b.itens.has("x1") and b.itens.has("x2") and itens.is_empty())
 
 func teste_chao_peso_e_mochila() -> void:
-	var l := novo(["dandara", "tonho"])
+	var l := novo(["dandara", "caio"])
 	var a: Estado.Jogador = l[0]
 	var b: Estado.Jogador = l[1]
 	a.itens.clear()
@@ -168,9 +166,9 @@ func teste_comer_beber_adoecer() -> void:
 	dar(j, "f", "feijao")
 	dar(j, "s", "agua_suja")
 	w.receber("1", "usar", { item = "f" })
-	rodar(2.1)
+	rodar(3.1)
 	w.receber("1", "usar", { item = "s" })
-	rodar(1.7)
+	rodar(2.5)
 	t.ok(j.comida > 70 and j.agua > 65 and j.doente)
 	t.igual(tipos(j.itens), ["garrafa"])
 	rodar(5)
@@ -244,24 +242,35 @@ func teste_arma_gasta_e_quebra() -> void:
 	w.receber("1", "largar", { item = "f" })
 	t.igual(j.mao, "")
 
+func teste_mundo_do_tempo_dos_quatro_personagens() -> void:
+	novo(["dandara", "caio"])
+	var d := w.guardar()
+	d.mortos = ["caio"]
+	d.ausentes.dandara.jogador.personagem = "jade"
+	d.ausentes.caio.jogador.personagem = "tonho"
+	w = Mundo.new()
+	w.restaurar(d)
+	for par: Array in [["Dandara", "Dandara"], ["Caio", "Caio"]]:
+		var id := w.entrar(par[0], "caio")
+		t.ok(not id.begins_with("!") and Regras.personagem(w.estado.jogadores[id].personagem).nome == par[1])
+	rodar(1)
+
 func teste_morto_vira_oco_com_os_itens() -> void:
 	var j: Estado.Jogador = novo(["caio", "jade"])[0]
 	j.itens.clear()
 	dar(j, "g", "kit")
 	dar(j, "h", "violao", 5)
 	w._ferir("1", 255)
-	w.receber("1", "renascer", { personagem = "tonho" })
+	w.receber("1", "renascer", { personagem = "dandara" })
 	t.igual(j.vida, 0, "só depois de virar")
 	rodar(4.1)
-	t.ok(j.virou and j.itens.is_empty() and w.estado.mortos == ["caio"])
+	t.ok(j.virou and j.itens.is_empty())
 	var m: Enxame.Mente = w.enxame.mentes[w.bolsos.keys()[0]]
 	m.vida = 1
 	w.enxame.golpear(m.corpo.x, m.corpo.z, 0, { dano = 10, alcance = 1, meia_abertura = 4, empurrao = 0 })
 	t.igual(tipos(w.estado.chao), ["kit", "violao"])
-	w.receber("1", "renascer", { personagem = "caio" })
-	t.igual(j.vida, 0, "a morte é permanente")
-	w.receber("1", "renascer", { personagem = "tonho" })
-	t.igual([j.vida, j.personagem], [100, "tonho"])
+	w.receber("1", "renascer", { personagem = "dandara" })
+	t.igual([j.vida, j.personagem], [100, "dandara"])
 
 func teste_pedidos_invalidos() -> void:
 	var j: Estado.Jogador = novo(["caio"])[0]

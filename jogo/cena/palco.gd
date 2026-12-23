@@ -20,6 +20,9 @@ var _altura: float = NIVEIS[1]
 ## Quanto a câmera foi arrastada para longe do jogador, em metros.
 var _desvio := Vector2.ZERO
 var _voltando := false
+## Deslocamento para o lado em que se mira.
+var _espia := Vector2.ZERO
+var _espia_alvo := Vector2.ZERO
 var _tempo := 0.0
 var _media := 1.0 / 60
 var _folga := 0.0
@@ -67,8 +70,12 @@ func zoom(passo: int) -> void:
 func mirar(x: float, z: float, jogador: bool, andando := false) -> void:
 	if andando:
 		_voltando = true
-	centro = Vector3(x + _desvio.x, 0.8, z + _desvio.y)
+	centro = Vector3(x + _desvio.x + _espia.x, 0.8, z + _desvio.y + _espia.y)
 	RenderingServer.global_shader_parameter_set("alvo", Vector3(x, 0.9 if jogador else -99.0, z))
+
+## Mostra mais do lado para onde se aponta. Vector2.ZERO volta ao centro.
+func espiar(para: Vector2) -> void:
+	_espia_alvo = para.limit_length(5)
 
 ## Arrasta o mapa: o chão acompanha o ponteiro.
 func arrastar(p: Vector2) -> void:
@@ -87,6 +94,7 @@ func atualizar(dt: float) -> void:
 		if _desvio.length_squared() < 0.0004:
 			_desvio = Vector2.ZERO
 			_voltando = false
+	_espia += (_espia_alvo - _espia) * (1 - exp(-4 * dt))
 	_tempo += dt
 	RenderingServer.global_shader_parameter_set("tempo", _tempo)
 	_aliviar(dt)

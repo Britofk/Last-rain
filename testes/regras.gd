@@ -181,7 +181,7 @@ static func diante(m: Mapa, r: Itens.Recipiente) -> Vector2:
 func teste_estado_viaja_por_diferencas() -> void:
 	var a := Mundo.new()
 	var b := Estado.new()
-	a.entrar("Ana", "jade")
+	a.entrar("Ana", "dandara")
 	var antes := {}
 	for i in 60:
 		a.receber("1", "mover", { dx = 1.0, dz = 0.0 })
@@ -196,4 +196,4 @@ func teste_estado_viaja_por_diferencas() -> void:
 		if i == 35:
 			t.ok(b.chao.has("x"))
 	t.igual(b.retrato(), antes)
-	t.ok(b.chao.is_empty() and b.jogadores["1"].itens.size() == 3)
+	t.ok(b.chao.is_empty() and b.jogadores["1"].itens.size() == Itens.COMECO.dandara.size())

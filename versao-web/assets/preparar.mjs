@@ -6,7 +6,7 @@
  * - Todos: menos triângulos e compressão meshopt; texturas em WebP.
  */
 import { execFile } from "node:child_process";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Document, NodeIO } from "@gltf-transform/core";
@@ -16,6 +16,7 @@ import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer
 import sharp from "sharp";
 import { TRANSPOR, avancoTranspor } from "../shared/src/transpor.ts";
 import { conversor } from "./animacoes.mjs";
+import { VISUAIS, vestir } from "./visual.mjs";
 
 const de = (p) => fileURLToPath(new URL(`./originais/${p}`, import.meta.url));
 const para = (p) => fileURLToPath(new URL(`../client/public/${p}`, import.meta.url));
@@ -115,11 +116,12 @@ function acrescentar(doc, sobrevivente) {
     c.compor("Derrubado", [{ clipe: "Hit_Knockback", inicio: 0, fim: 0.8, de: 0.06, ate: 0.833 }, { clipe: "LayToIdle", inicio: 0.65, fim: 2.6, de: 0, ate: 1.533 }], { ereto: 0.4, corpoMin: 0.16 });
   }
 }
-async function personagem(origem, destino, clipes, proporcao, sobrevivente) {
+async function personagem(origem, destino, clipes, proporcao, sobrevivente, visual) {
   const doc = await io.read(de(`zombie-kit/${origem}.gltf`));
   const antes = triangulos(doc);
   for (const a of doc.getRoot().listAnimations()) if (!clipes.includes(a.getName())) a.dispose();
   for (const n of doc.getRoot().listNodes()) if (n.getMesh() && !n.getSkin()) n.dispose(); // armas do kit
+  if (visual) await vestir(doc, visual, (f) => io.read(f === "itens" ? para("modelos/itens.glb") : de(`${f}.glb`)));
   if (sobrevivente) { igualarBracos(doc); for (const a of doc.getRoot().listAnimations()) if (/^(Slash|Stab)$/.test(a.getName())) espelhar(doc, a); }
   acrescentar(doc, sobrevivente);
   await doc.transform(resample(), prune(), dedup(), weld(), simplify({ simplifier: MeshoptSimplifier, ratio: proporcao, error: 0.004 }), prune(), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
@@ -210,7 +212,7 @@ async function textura(origem, destino, { saturacao, contraste }) {
  * Medidas em metros: l (largura), a (altura), f (fundo). Uma medida escala por igual; duas ou mais esticam.
  * Origem: centro da base. A frente olha para +z.
  */
-const K = "construcao/", M = "moveis/", C = "cidade/", S = "sobrevivencia/", E = "enfeites/", N = "mata/", F = "comida/", H = "socorros/", W = "zombie-kit/";
+const K = "construcao/", M = "moveis/", C = "cidade/", S = "sobrevivencia/", E = "enfeites/", N = "mata/", F = "comida/", H = "socorros/", W = "zombie-kit/", T = "tiro/";
 const OBJETOS = {
   // Batente e caixilho sem a parede do kit, que é feita com textura no jogo. No kit, a parede corre no eixo z.
   janela_caixilho: { de: [K + "wall-window-square"], semParede: true, semVidro: true, estica: [0.98, 1, 1.3], giro: 90, sobe: 0.1 },
@@ -243,6 +245,14 @@ const ITENS = {
   agua: { de: [S + "bottle"], t: 0.34, cor: [0.25, 0.62, 0.9] }, agua_suja: { de: [S + "bottle"], t: 0.34, cor: [0.42, 0.44, 0.14] }, garrafa: { de: [S + "bottle"], t: 0.34, cor: [0.72, 0.78, 0.78] }, refrigerante: { de: [F + "soda-can"], t: 0.24 }, leite: { de: [F + "carton"], t: 0.34 },
   pano: { de: [E + "rug_rectangle_A"], l: 0.34, a: 0.05, f: 0.24, cor: [0.8, 0.74, 0.62] }, curativo: { de: [H + "saude"], t: 0.28 }, kit: { de: [H + "kit"], t: 0.42 },
   madeira: { de: [S + "resource-planks"], t: 0.6 }, sucata: { de: [S + "metal-panel-narrow"], t: 0.42, cor: [0.5, 0.54, 0.56] }, mochila: { de: [H + "mochila"], t: 0.5 },
+  // De atirar. eixos: linhas que levam o modelo a x (lado), y (cima) e z (cano), já na escala; punho: onde a mão direita segura.
+  pistola: { ...kit("Pistol"), eixos: [[-0.0433, 0.5807, -0.2593], [-0.3177, 0.2054, 0.5131], [0.551, 0.1641, 0.2755]], punho: [0, -0.02, 0] },
+  espingarda: { ...kit("Shotgun"), eixos: [[-0.0299, 0.7464, -0.3383], [-0.4161, 0.2778, 0.6497], [0.7059, 0.1954, 0.3686]], punho: [0, 0.02, 0.0] },
+  rifle: { ...kit("Rifle"), eixos: [[-0.0252, 0.581, -0.2663], [-0.3155, 0.2205, 0.5108], [0.5558, 0.1515, 0.278]], punho: [0, 0, -0.07] },
+  besta: { de: ["animacoes/KayKit_Rogue"], no: "2H_Crossbow", eixos: [[0.558, 0.0, 0.0], [0.0, 0.558, 0.0], [0.0, 0.0, 0.558]], punho: [0, -0.02, 0.0] },
+  arco: { de: [T + "arco"], sem: "White", eixos: [[0, 0, 0.56], [0, 0.56, 0], [-0.56, 0, 0]], punho: [0, 0, 0], clareia: 3 }, // a corda é desenhada no jogo, porque se move
+  flecha: { de: [T + "flecha"], eixos: [[0.5, 0, 0], [0, 0, -0.5], [0, 0.5, 0]], punho: [0, 0, 0], clareia: 2.2 },
+  municao_pistola: { de: [T + "mun_pistola"], t: 0.3 }, cartucho: { de: [T + "cartucho"], t: 0.3 }, municao_rifle: { de: [T + "mun_rifle"], t: 0.32 }, colher: { de: [T + "colher"], cabo: ["-z", 0.3] },
   faca: kit("Knife"), machado: kit("Axe"), lanca: kit("Spear"), taco: kit("WoodenBat_Barbed"), serra: kit("WoodenBat_Saw"), violao: kit("Guitar"),
   martelo: { de: [S + "tool-hammer"], cabo: ["y", 0.75, 0.62] }, pa: { de: [S + "tool-shovel"], cabo: ["y", 1.35, 0.8] }, enxada: { de: [S + "tool-hoe"], cabo: ["y", 1.3, 0.7] }, frigideira: { de: [F + "frying-pan"], cabo: ["-z", 0.95] }, rolo: { de: [F + "rollingPin"], cabo: ["x", 0.85] },
 };
@@ -255,13 +265,13 @@ async function objeto(op) {
     const doc = await io.read(de(origem + ([C, E, W].some((p) => origem.startsWith(p)) ? ".gltf" : ".glb"))), topo = [Infinity, -Infinity], inicio = pos.length;
     for (const no of doc.getRoot().listNodes()) {
       if (!no.getMesh() || (op.no && no.getName() !== op.no)) continue;
-      const m = op.no ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] : no.getWorldMatrix();
+      const m = op.no && !op.solto ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] : no.getWorldMatrix();
       for (const p of no.getMesh().listPrimitives()) {
         const mat = p.getMaterial(), tex = mat?.getBaseColorTexture(), fator = mat?.getBaseColorFactor() ?? [1, 1, 1, 1];
-        if (op.semVidro && mat?.getName() === "glass") continue;
+        if ((op.semVidro && mat?.getName() === "glass") || (op.sem && mat?.getName() === op.sem)) continue;
         const img = tex && (await sharp(tex.getImage()).removeAlpha().raw().toBuffer({ resolveWithObject: true })), P = p.getAttribute("POSITION"), U = p.getAttribute("TEXCOORD_0"), idx = p.getIndices()?.getArray() ?? Array.from({ length: P.getCount() }, (_, i) => i);
         const cores = (i) => {
-          if (!img && !(origem.startsWith(S) || origem.startsWith(N))) return fator.slice(0, 3);
+          if (!img && !(origem.startsWith(S) || origem.startsWith(N))) return fator.slice(0, 3).map((v) => Math.min(1, v * (op.clareia ?? 1)));
           const rgb = fator.slice(0, 3);
           if (img) {
             const [u, v] = U.getElement(i, []), { width: w, height: h } = img.info, k = (Math.min(h - 1, Math.floor((v - Math.floor(v)) * h)) * w + Math.min(w - 1, Math.floor((u - Math.floor(u)) * w))) * 3;
@@ -290,6 +300,9 @@ async function objeto(op) {
       empilha += topo[1] - topo[0];
     }
   }
+  if (op.eixos) { // já sai pronto: escala e origem no punho
+    for (let i = 0; i < pos.length; i += 3) { const v = pos.slice(i, i + 3); op.eixos.forEach((l, k) => { pos[i + k] = l[0] * v[0] + l[1] * v[1] + l[2] * v[2] - op.punho[k]; }); }
+  }
   if (op.giro) for (let i = 0; i < pos.length; i += 3) { const x = pos[i]; pos[i] = pos[i + 2]; pos[i + 2] = -x; } // z do kit vira x
   if (op.cabo) { // cabo em z, lâmina ou cabeça em x
     const [eixo] = op.cabo;
@@ -297,9 +310,9 @@ async function objeto(op) {
   }
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
   pos.forEach((v, i) => { mn[i % 3] = Math.min(mn[i % 3], v); mx[i % 3] = Math.max(mx[i % 3], v); });
-  const t = mx.map((v, k) => v - mn[k]), fixos = [op.l, op.a, op.cabo ? op.cabo[1] : op.f], um = op.no ? 1 : op.t ? op.t / Math.max(...t) : fixos.filter(Boolean).length === 1 ? fixos.reduce((s, v, k) => s ?? (v && v / t[k]), undefined) : null;
+  const t = mx.map((v, k) => v - mn[k]), fixos = [op.l, op.a, op.cabo ? op.cabo[1] : op.f], um = op.no || op.eixos ? 1 : op.t ? op.t / Math.max(...t) : fixos.filter(Boolean).length === 1 ? fixos.reduce((s, v, k) => s ?? (v && v / t[k]), undefined) : null;
   const e = op.estica ?? [0, 1, 2].map((k) => um ?? (fixos[k] ? fixos[k] / t[k] : 1)).map((v, k) => (op.cabo && k < 2 ? v * (op.cabo[2] ?? 1) : v)), encaixe = op.semParede || op.pivo;
-  for (let i = 0; i < pos.length; i++) { const k = i % 3; pos[i] = (pos[i] - (encaixe || op.no ? 0 : op.cabo ? (k === 2 ? mn[2] + t[2] * 0.2 : (mn[k] + mx[k]) / 2) : k === 1 ? mn[1] : (mn[k] + mx[k]) / 2)) * e[k] + (k === 1 ? op.sobe ?? 0 : 0); }
+  for (let i = 0; i < pos.length; i++) { const k = i % 3; pos[i] = (pos[i] - (encaixe || op.no || op.eixos ? 0 : op.cabo ? (k === 2 ? mn[2] + t[2] * 0.2 : (mn[k] + mx[k]) / 2) : k === 1 ? mn[1] : (mn[k] + mx[k]) / 2)) * e[k] + (k === 1 ? op.sobe ?? 0 : 0); }
   // Normais por face: as peças do kit são de arestas vivas.
   const nor = [];
   for (let i = 0; i < pos.length; i += 9) {
@@ -335,6 +348,11 @@ const SONS = {
   abre_movel: ["cloth-heavy.wav", "cloth.wav"], pega: ["cloth.wav"], garrafa: ["bottle.wav"], come: ["crunch_a.ogg", "crunch_b.ogg"], quebra_arma: ["impactPlank_medium_001.ogg", "impactPlank_medium_002.ogg"],
   mata: ["Forest_Ambience.mp3"], agua: sfx("loop_water_02"), chuva: ["chuva_ylmir_2.ogg"], grilos: ["crickets_1.mp3"], trovao: sfx("thunder_01"), martelo: kenney("impactPlank_medium"), lanterna: sfx("switch_01", "switch_02"),
 };
+const arma = (n, letras) => [...letras].map((l) => `tiro/${n}_${l}.flac`);
+Object.assign(SONS, {
+  arco_puxa: arma("arco_puxa", "ab"), arco_solta: arma("arco_solta", "abc"), besta: arma("besta", "abc"), besta_arma: arma("besta_arma", "ab"), flecha_crava: kenney("impactWood_light", 3),
+  tiro_pistola: arma("pistola", "ab"), tiro_espingarda: arma("espingarda", "a"), tiro_rifle: arma("rifle", "ab"), recarrega: arma("recarrega", "abc"), cartucho: arma("cartucho", "abc"), bomba: arma("bomba", "a"), vazio: arma("vazio", "a"), gole: arma("gole", "12345"),
+});
 /** Escolhidos pelo usuário entre cinco opções de cada. */
 const op = (n, ...q) => q.map((i) => `escolhidos/${n.replace("#", i)}`);
 const ESCOLHIDOS = {
@@ -348,6 +366,7 @@ async function sons() {
   await Promise.all(Object.entries(SONS).flatMap(([nome, arquivos]) => {
     lista[nome] = arquivos.length;
     return arquivos.map(async (arq, i) => {
+      if (!process.argv.includes("tudo") && existsSync(para(`sons/${nome}_${i}.ogg`))) return; // para refazer todos: npm run arte -- sons tudo
       const entrada = ["-i", de(`sons/${arq}`)], fundo = ["mata", "agua", "chuva", "grilos"].includes(nome), corta = fundo ? "" : `silenceremove=start_periods=1:start_threshold=${nome in ESCOLHIDOS ? -30 : -45}dB,`;
       const { stderr } = await executar("ffmpeg", ["-hide_banner", ...entrada, "-af", "volumedetect", "-f", "null", "-"]);
       const [media, pico] = ["mean", "max"].map((k) => Number(stderr.match(new RegExp(`${k}_volume: (\\S+)`))[1]));
@@ -368,6 +387,7 @@ const PARTES = {
     personagem("Zombie_Basic", "OcoComum", OCO, 0.4, false),
     personagem("Zombie_Chubby", "OcoEncharcado", OCO, 0.5, false),
   ]),
+  visuais: () => Promise.all(Object.entries(VISUAIS).map(([n, v]) => personagem(`Characters_${v.corpo}`, n, VIVO, 0.6, true, v))),
   natureza,
   objetos,
   itens,

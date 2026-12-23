@@ -45,6 +45,7 @@ func aplicar(t: Mapa, estado: int, com_tabuas := 0) -> void:
 		t.solido[bloco] = 1
 		t.opaco[bloco] = 2
 		t.pulavel[bloco] = 0 if estado == Regras.JANELA.fechada else 1
+		t.vidro[bloco] = 1 if estado == Regras.JANELA.fechada and not tabuas else 0
 	if tabuas:
 		t.solido[bloco] = 1
 		t.pulavel[bloco] = 0

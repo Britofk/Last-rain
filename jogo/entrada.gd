@@ -7,6 +7,10 @@ signal esquivar
 signal interagir
 ## Com ponto na tela (clique) ou Vector2.INF (tecla F).
 signal atacar(ponto: Vector2)
+## O clique esquerdo foi solto, ou a mira foi cancelada.
+signal soltar
+signal cancelar
+signal recarregar
 signal zoom(passo: int)
 signal arrastar(quanto: Vector2)
 signal mudo
@@ -28,6 +32,10 @@ var ligada := false
 ## C liga e desliga; correr levanta.
 var agachado := false
 var arrastando := false
+## Ligado pela partida enquanto uma arma está apontada: o botão direito e o Esc baixam a arma.
+var mirando := false
+## Onde está o ponteiro, na tela.
+var ponteiro := Vector2.ZERO
 var _teclas := {}
 var _espaco_em := -9.0
 var _roda_em := -9.0
@@ -36,8 +44,13 @@ func _notification(o_que: int) -> void:
 	if o_que == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_teclas.clear()
 		arrastando = false
+		cancelar.emit()
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventMouse:
+		ponteiro = e.position
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+			soltar.emit() # mesmo em cima de um painel
 	if not e is InputEventKey:
 		return
 	var t: Key = e.physical_keycode
@@ -65,8 +78,11 @@ func _input(e: InputEvent) -> void:
 		KEY_E: interagir.emit()
 		KEY_M: mudo.emit()
 		KEY_TAB, KEY_I: mochila.emit()
-		KEY_ESCAPE: fechar.emit()
+		KEY_ESCAPE:
+			if mirando: cancelar.emit()
+			else: fechar.emit()
 		KEY_R: trocar_arma.emit()
+		KEY_T: recarregar.emit()
 		KEY_L: lanterna.emit()
 		KEY_B: pregar.emit()
 		KEY_X: despregar.emit()
@@ -87,7 +103,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	match e.button_index:
 		MOUSE_BUTTON_LEFT: atacar.emit(e.position)
-		MOUSE_BUTTON_RIGHT: esquivar.emit()
+		MOUSE_BUTTON_RIGHT:
+			if mirando: cancelar.emit()
+			else: esquivar.emit()
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 			var agora := Time.get_ticks_msec() / 1000.0
 			if not arrastando and agora - _roda_em > 0.18:

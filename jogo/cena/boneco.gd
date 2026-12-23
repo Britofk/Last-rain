@@ -7,6 +7,8 @@ const A := Regras.Acao
 const ESCALA := 1.08
 ## Lugar da mochila nas costas, no espaço do corpo.
 const NAS_COSTAS := Transform3D(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector3(0, 0.5, -0.42))
+## Animações que precisam dos dois braços: enquanto tocam, a mira e a comida soltam as mãos.
+const DUAS_MAOS := ["Empurrao", "Transpor", "Rolar", "Recuar", "DesviarEsq", "DesviarDir", "Mexer", "Slash", "Stab", "Soco", "SocoOutro", "Death"]
 const REPETEM := ["Idle", "Walk", "Run", "Run_Arms", "Agachado", "AndarAgachado", "OcoParado", "OcoAndar"]
 ## Encaixe das armas do kit no osso da mão direita.
 static var NA_MAO := Transform3D(Basis(Quaternion(0.43332, -0.55689, -0.43981, 0.55559).normalized()) * Basis(Vector3.BACK, PI), Vector3(-0.0116, 0.1046, -0.0458))
@@ -31,7 +33,7 @@ static func de_oco(tipo: int, origem: String, acaso: float) -> Aparencia:
 	var a := Aparencia.new()
 	a.modelo = Regras.OCOS[tipo].modelo
 	if origem:
-		a.modelo = Regras.personagem(origem).get("modelo", "Lis")
+		a.modelo = Regras.personagem(origem).get("modelo", "Caio")
 		a.tinta = Color("#8fb087")
 		a.base = { A.PARADO: ["Idle", 0.7], A.ANDAR: ["Walk", 0.6 * v], A.CORRER: ["Walk", 1.25 * v] }
 		return a
@@ -60,6 +62,11 @@ var _brilho := 0.0
 var _vista := 1.0
 ## Lugar do corpo -> { tipo, no }.
 var _presos := {}
+## Braços guiados: armas de atirar, comida e bebida.
+var bracos: Bracos
+var _solta_maos := false
+## -1 anda de costas.
+var _sentido := 1.0
 
 static func material(mapa: Texture2D) -> ShaderMaterial:
 	if not _materiais.has(mapa):
@@ -85,6 +92,7 @@ func _init(ap: Aparencia) -> void:
 	for m: MeshInstance3D in _corpo.find_children("*", "MeshInstance3D", true, false):
 		m.material_override = material((m.mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture)
 		_malhas.append(m)
+	bracos = Bracos.new(_ossos)
 	var t := ap.tinta.srgb_to_linear()
 	_ajustar("tinta", Vector3(t.r, t.g, t.b))
 	for nome in _anim.get_animation_list():
@@ -106,9 +114,21 @@ func acao(n: int) -> void:
 	if _caido:
 		return
 	if _resta <= 0:
-		_anim.play(_ap.base[n][0], 0.06 if n == A.PULAR else 0.18, _ap.base[n][1])
+		_mover(0.06 if n == A.PULAR else 0.18)
 	if pousou and n in [A.PARADO, A.AGACHADO]:
 		tocar("Jump_Land", 1.2)
+
+func _mover(mistura: float) -> void:
+	var b: Array = _ap.base[_acao]
+	_anim.play(b[0], mistura, b[1] * _sentido)
+
+## De costas para onde anda: as pernas vão ao contrário.
+func de_costas(sim: bool) -> void:
+	var s := -1.0 if sim else 1.0
+	if s != _sentido:
+		_sentido = s
+		if _resta <= 0 and not _caido:
+			_mover(0.2)
 
 ## Toca uma animação uma vez por cima do movimento e volta.
 func tocar(nome: String, ritmo := 1.0, presa := false) -> void:
@@ -117,6 +137,7 @@ func tocar(nome: String, ritmo := 1.0, presa := false) -> void:
 	var dura := _anim.get_animation(nome).length / ritmo
 	_presa = dura - 0.15 if presa else 0.0
 	_resta = dura - 0.12
+	_solta_maos = nome in DUAS_MAOS
 	_anim.play(nome, 0.07, ritmo)
 	_anim.seek(0)
 
@@ -139,12 +160,34 @@ func soltar() -> void:
 
 ## Item na mão direita, ou nada.
 func segurar(tipo: String) -> void:
-	_prender("mao", tipo, "Middle1.R", NA_MAO)
+	var atira := not Tiro.arma(tipo).is_empty()
+	_prender("mao", "" if atira else tipo, "Middle1.R", NA_MAO)
+	for m in bracos.empunhar(tipo if atira else ""):
+		_vestir(m)
+
+func _vestir(m: MeshInstance3D) -> void:
+	m.material_override = material(null)
+	m.set_instance_shader_parameter("vista", _vista)
+
+## O que come ou bebe, e quanto já passou, de 0 a 1.
+func consumir(tipo: String, feito: float) -> void:
+	for m in bracos.consumir(tipo, feito):
+		_vestir(m)
+	if _presos.has("mao"):
+		_presos.mao.no.visible = tipo == ""
+
+## Flechas cravadas no corpo de um Oco.
+func cravar(n: int) -> void:
+	for i in mini(n, 5):
+		if _presos.has("flecha%d" % i):
+			continue
+		var giro := Basis(Vector3.UP, i * 1.9 + 0.4) * Basis(Vector3.RIGHT, 0.25 - i % 3 * 0.2)
+		var osso := _ossos.get_bone_global_rest(_ossos.find_bone("Torso"))
+		_prender("flecha%d" % i, "flecha", "Torso", osso.affine_inverse() * Transform3D(giro.scaled(Vector3.ONE * 0.85), Vector3(0, 0.5 + i % 3 * 0.09, -0.1) + giro.z * -0.32))
 
 func mochila(tem: bool) -> void:
 	var osso := _ossos.find_bone("Torso")
-	# O modelo do Tonho já traz uma mochila.
-	_prender("costas", "mochila" if tem and _ap.modelo != "Shaun" else "", "Torso", _ossos.get_bone_global_rest(osso).affine_inverse() * NAS_COSTAS)
+	_prender("costas", "mochila" if tem else "", "Torso", _ossos.get_bone_global_rest(osso).affine_inverse() * NAS_COSTAS)
 
 func _prender(lugar: String, tipo: String, osso: String, onde: Transform3D) -> void:
 	var p: Dictionary = _presos.get(lugar, {})
@@ -185,8 +228,10 @@ func animar(dt: float) -> void:
 		_resta -= dt
 		if _resta <= 0:
 			_resta = 0
-			_anim.play(_ap.base[_acao][0], 0.14, _ap.base[_acao][1])
+			_mover(0.14)
 	if _brilho > 0:
 		_brilho = maxf(0, _brilho - dt * 5)
 		_ajustar("brilho", Vector3(0.28, 0.05, 0.03) * _brilho)
+	bracos.devolver()
 	_anim.advance(dt)
+	bracos.aplicar(dt, _caido or (_resta > 0 and _solta_maos))

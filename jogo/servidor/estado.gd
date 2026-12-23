@@ -12,7 +12,7 @@ class Item:
 
 class Jogador:
 	const CAMPOS := ["nome", "personagem", "x", "y", "z", "direcao", "acao", "conectado", "vida", "vida_maxima", "golpes", "golpe", "feridas", "travessias", "esquivas", "desvio", "gestos",
-		"folego", "sangrando", "escondido", "virou", "comida", "agua", "doente", "curando", "mao", "quebras", "tarefa", "tarefa_dura", "tarefa_em", "luz", "itens"]
+		"folego", "sangrando", "escondido", "virou", "comida", "agua", "doente", "curando", "mao", "quebras", "tarefa", "tarefa_dura", "tarefa_em", "luz", "itens", "usando", "mirando", "forca", "tiros"]
 	var nome := ""
 	var personagem := ""
 	var x := 0.0
@@ -49,6 +49,13 @@ class Jogador:
 	## Duração da tarefa, em tiques, e quando começou.
 	var tarefa_dura := 0
 	var tarefa_em := 0
+	## Tipo do que está comendo ou bebendo.
+	var usando := ""
+	## Com a arma apontada, e o quanto a corda está puxada ou a mira firme, de 0 a 100.
+	var mirando := false
+	var forca := 0
+	## Contador de tiros, como "golpes".
+	var tiros := 0
 	## Lanterna acesa.
 	var luz := false
 	## Chave -> Item, na ordem em que entraram.
@@ -59,7 +66,7 @@ class Jogador:
 		return itens[mao].tipo if itens.has(mao) else ""
 
 class Oco:
-	const CAMPOS := ["tipo", "origem", "x", "z", "direcao", "acao", "vivo", "golpes", "feridas", "gritos", "travessias", "cacando"]
+	const CAMPOS := ["tipo", "origem", "x", "z", "direcao", "acao", "vivo", "golpes", "feridas", "gritos", "travessias", "cacando", "flechas"]
 	var tipo := 0
 	## Personagem que virou este Oco, ou vazio.
 	var origem := ""
@@ -72,6 +79,8 @@ class Oco:
 	var feridas := 0
 	var gritos := 0
 	var travessias := 0
+	## Flechas e virotes cravados.
+	var flechas := 0
 	## Está atrás de alguém.
 	var cacando := false
 
@@ -92,8 +101,23 @@ class Construcao:
 	var tipo := ""
 	var batidas := 0
 
-const GERAIS := ["mortos", "minutos", "chuva"]
-const COLECOES := { construcoes = Construcao, jogadores = Jogador, ocos = Oco, objetos = Objeto, recipientes = Recipiente, chao = Item }
+## Flecha, virote ou bala no ar. Cada jogador desenha o voo sozinho, a partir da saída.
+class Disparo:
+	const CAMPOS := ["arma", "x", "z", "direcao", "forca", "em", "ate", "bateu"]
+	var arma := ""
+	var x := 0.0
+	var z := 0.0
+	var direcao := 0.0
+	var forca := 0.0
+	## Tique em que saiu.
+	var em := 0
+	## Metros até onde foi; -1 enquanto voa.
+	var ate := -1.0
+	## No que bateu: "", "chao", "firme", "vidro" ou "oco".
+	var bateu := ""
+
+const GERAIS := ["minutos", "chuva"]
+const COLECOES := { construcoes = Construcao, jogadores = Jogador, ocos = Oco, objetos = Objeto, recipientes = Recipiente, chao = Item, tiros = Disparo }
 
 var tick := 0
 var jogadores := {}
@@ -104,8 +128,7 @@ var recipientes := {}
 var chao := {}
 ## Baús e fogueiras feitos pelos jogadores, por bloco.
 var construcoes := {}
-## Personagens mortos neste mundo.
-var mortos: Array = []
+var tiros := {}
 ## Minutos do jogo desde a meia-noite do dia 1.
 var minutos: int = Regras.RELOGIO.comeca
 ## Força da chuva, de 0 a 100.
@@ -113,7 +136,7 @@ var chuva := 0
 
 ## Os valores de agora, em listas simples, para comparar e enviar.
 func retrato() -> Dictionary:
-	var r := { mortos = mortos.duplicate(), minutos = minutos, chuva = chuva }
+	var r := { minutos = minutos, chuva = chuva }
 	for nome: String in COLECOES:
 		var de: Dictionary = get(nome)
 		var para := {}

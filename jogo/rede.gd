@@ -5,8 +5,8 @@ extends Node
 signal entrou
 ## O estado do mundo avançou um passo.
 signal passou
-## Só para quem está no menu: personagens em uso e quantos jogam.
-signal soube(ocupados: Array, quantos: int)
+## Só para quem está no menu: quantos jogam neste mundo.
+signal soube(quantos: int)
 signal recusou(motivo: String)
 signal conexao_caiu
 signal conexao_voltou
@@ -16,7 +16,7 @@ signal terminou(motivo: String)
 signal salvou(certo: bool)
 
 ## Muda quando servidor e jogador deixam de se entender.
-const VERSAO := 2
+const VERSAO := 3
 ## Segundos entre um salvamento e outro.
 const SALVAR_A_CADA := 60.0
 const LETRAS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -46,6 +46,8 @@ var _salvar_em := 0.0
 # Só em quem entra.
 var _chave := ""
 var _endereco := ""
+## Os testes usam outra porta, para rodar com o jogo aberto.
+var porta_padrao := Regras.PORTA_PADRAO
 var _porta := Regras.PORTA_PADRAO
 ## Espera a conexão até este instante; 0 quando não há tentativa.
 var _prazo := 0.0
@@ -111,7 +113,7 @@ static func meu_endereco() -> String:
 # ---------- abrir e entrar ----------
 
 ## Abre um mundo neste computador: um novo ou, com "arquivo", um guardado. Devolve vazio, ou o motivo de não abrir.
-func criar(porta := Regras.PORTA_PADRAO, arquivo := "", nome := "Mundo") -> String:
+func criar(porta := porta_padrao, arquivo := "", nome := "Mundo") -> String:
 	fechar()
 	var guardado := Salvos.ler(arquivo) if arquivo else {}
 	if arquivo and guardado.is_empty() and Salvos.existe(arquivo):
@@ -146,7 +148,7 @@ func salvar() -> bool:
 	return certo
 
 ## Liga-se a um mundo, por código ou endereço, e então chama "depois".
-func ligar(texto: String, depois: Callable, porta := Regras.PORTA_PADRAO) -> void:
+func ligar(texto: String, depois: Callable, porta := porta_padrao) -> void:
 	var ip := endereco_de(texto)
 	if not ip:
 		recusou.emit("Esse código não existe. Confira as letras.")
@@ -251,14 +253,14 @@ func _process(_dt: float) -> void:
 # ---------- do jogador para o servidor ----------
 
 @rpc("any_peer", "call_remote", "reliable")
-func _consulta(versao: Variant, nome: Variant) -> void:
+func _consulta(versao: Variant, _nome: Variant) -> void:
 	if not _mundo:
 		return
 	var quem := multiplayer.get_remote_sender_id()
 	if versao != VERSAO:
 		_recusa.rpc_id(quem, "Vocês estão com versões diferentes do jogo.")
 	else:
-		_resposta.rpc_id(quem, _mundo.ocupados(Mundo.dono_de(nome)), _mundo.estado.jogadores.size())
+		_resposta.rpc_id(quem, _mundo.estado.jogadores.size())
 
 @rpc("any_peer", "call_local", "reliable")
 func _quer_entrar(versao: Variant, chave: Variant, nome: Variant, personagem: Variant) -> void:
@@ -368,8 +370,8 @@ func _bem_vindo(id: String, tick: int, tudo: Dictionary) -> void:
 	passou.emit()
 
 @rpc("authority", "call_remote", "reliable")
-func _resposta(ocupados: Array, quantos: int) -> void:
-	soube.emit(ocupados, quantos)
+func _resposta(quantos: int) -> void:
+	soube.emit(quantos)
 
 @rpc("authority", "call_local", "reliable")
 func _recusa(motivo: String) -> void:
