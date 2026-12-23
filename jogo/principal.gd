@@ -2,6 +2,9 @@ extends Node3D
 ## Começo de tudo: carrega o vale, mostra o menu e abre a partida.
 ## "-- --servidor" abre só o servidor, sem janela nem personagem (use com --headless).
 
+## Onde a câmera passeia atrás do menu.
+const PASSEIO := { vila = Vector2(68, 82), teste = Vector2(26, 28) }
+
 var _palco: Palco
 var _cenario: Cenario
 var _entrada: Entrada
@@ -30,9 +33,7 @@ func _ready() -> void:
 	_palco = Palco.new()
 	add_child(_palco)
 	await _fotos.tirar(self)
-	_cenario = Cenario.new()
-	_cenario.montar(Mapa.carregar(), Geo.ler_modelos("objetos"), Palco.PARA_SOL, Palco.PARA_CAMERA)
-	add_child(_cenario)
+	_montar(Rede.mapa_novo)
 	_tempo = Tempo.new(_palco)
 	add_child(_tempo)
 	_tempo.limpar()
@@ -68,6 +69,16 @@ func _ready() -> void:
 	_menu.mundos(Salvos.listar())
 	espera.queue_free()
 
+## O mundo parado do mapa pedido. Quem entra pode encontrar outro mapa, se o mundo é de antes da Vila.
+func _montar(qual: String) -> void:
+	if _cenario:
+		if _cenario.mapa.nome == qual:
+			return
+		_cenario.free()
+	_cenario = Cenario.new()
+	_cenario.montar(Mapa.abrir(qual), Geo.ler_modelos("objetos"), Palco.PARA_SOL, Palco.PARA_CAMERA)
+	add_child(_cenario)
+
 func _criar(arquivo: String, nome: String, personagem: String) -> void:
 	var erro := Rede.criar(Rede.porta_padrao, arquivo, "Mundo de " + nome.strip_edges())
 	if erro:
@@ -79,6 +90,7 @@ func _soube(quantos: int) -> void:
 	_menu.avisar("Este mundo já tem quatro jogadores." if quantos >= Regras.MAX_JOGADORES else "")
 
 func _jogar() -> void:
+	_montar(Rede.mapa)
 	_menu.esperar(false)
 	_menu.avisar("")
 	_menu.hide()
@@ -120,8 +132,9 @@ func _voltar(motivo: String) -> void:
 
 func _process(dt: float) -> void:
 	if _cenario and not _partida: # passeio atrás do menu
-		_palco.mirar(26 + sin(Rede.agora() / 14) * 6, 28, false)
-		_cenario.atualizar(Vector2(26, 28), Vector2(26, 28))
+		var meio: Vector2 = PASSEIO[_cenario.mapa.nome]
+		_palco.mirar(meio.x + sin(Rede.agora() / 14) * 6, meio.y, false)
+		_cenario.atualizar(meio, meio)
 		_palco.atualizar(minf(dt, 0.1))
 
 func _notification(o_que: int) -> void:

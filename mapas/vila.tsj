@@ -1,0 +1,1084 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.12.2",
+ "name": "vila",
+ "image": "vila.png",
+ "imagewidth": 2208,
+ "imageheight": 32,
+ "tilewidth": 32,
+ "tileheight": 32,
+ "columns": 69,
+ "tilecount": 69,
+ "margin": 0,
+ "spacing": 0,
+ "tiles": [
+  {
+   "id": 0,
+   "type": "grama",
+   "properties": []
+  },
+  {
+   "id": 1,
+   "type": "terra",
+   "properties": []
+  },
+  {
+   "id": 2,
+   "type": "asfalto",
+   "properties": []
+  },
+  {
+   "id": 3,
+   "type": "piso",
+   "properties": []
+  },
+  {
+   "id": 4,
+   "type": "agua",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "type": "calcada",
+   "properties": []
+  },
+  {
+   "id": 6,
+   "type": "ladrilho",
+   "properties": []
+  },
+  {
+   "id": 7,
+   "type": "parede",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "bloqueia_visao",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "fina",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "type": "janela",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "destrutivel",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "fina",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "abrir"
+    },
+    {
+     "name": "vida",
+     "type": "int",
+     "value": 20
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "type": "porta",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "destrutivel",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "fina",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "abrir"
+    },
+    {
+     "name": "vida",
+     "type": "int",
+     "value": 100
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "type": "cerca",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "fina",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "pulavel",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "type": "arvore",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "type": "arbusto",
+   "properties": []
+  },
+  {
+   "id": 13,
+   "type": "moita",
+   "properties": [
+    {
+     "name": "esconde",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "type": "pedra",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "pulavel",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "type": "caixa",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "pulavel",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "galpao"
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "type": "resto",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "type": "cama",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "type": "criado",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "quarto"
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "type": "armario",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "quarto"
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "type": "estante",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "sala"
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "type": "sofa",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 22,
+   "type": "poltrona",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 23,
+   "type": "tv",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "type": "centro",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 25,
+   "type": "mesa",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 26,
+   "type": "geladeira",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "cozinha"
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "type": "fogao",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "cozinha"
+    }
+   ]
+  },
+  {
+   "id": 28,
+   "type": "pia",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "cozinha"
+    }
+   ]
+  },
+  {
+   "id": 29,
+   "type": "balcao",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "cozinha"
+    }
+   ]
+  },
+  {
+   "id": 30,
+   "type": "banheira",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 31,
+   "type": "vaso",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 32,
+   "type": "lavatorio",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "banheiro"
+    }
+   ]
+  },
+  {
+   "id": 33,
+   "type": "lavadora",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "lavanderia"
+    }
+   ]
+  },
+  {
+   "id": 34,
+   "type": "secadora",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "lavanderia"
+    }
+   ]
+  },
+  {
+   "id": 35,
+   "type": "planta",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 36,
+   "type": "carro",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "carro"
+    }
+   ]
+  },
+  {
+   "id": 37,
+   "type": "lixeira",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "lixo"
+    }
+   ]
+  },
+  {
+   "id": 38,
+   "type": "hidrante",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 39,
+   "type": "poste",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 40,
+   "type": "banco",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 41,
+   "type": "barraca",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "barraca"
+    }
+   ]
+  },
+  {
+   "id": 42,
+   "type": "fogueira",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 43,
+   "type": "barril",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "galpao"
+    }
+   ]
+  },
+  {
+   "id": 44,
+   "type": "caixote",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "pulavel",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "galpao"
+    }
+   ]
+  },
+  {
+   "id": 45,
+   "type": "bancada",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "ferramentas"
+    }
+   ]
+  },
+  {
+   "id": 46,
+   "type": "tora",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "pulavel",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 47,
+   "type": "lenha",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "lenha"
+    }
+   ]
+  },
+  {
+   "id": 48,
+   "type": "placa",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 49,
+   "type": "abajur",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 50,
+   "type": "muro",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "fina",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "pulavel",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 51,
+   "type": "estorvo",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 52,
+   "type": "mureta",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "pulavel",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 53,
+   "type": "predio",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "bloqueia_visao",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 54,
+   "type": "prateleira",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "mercado"
+    }
+   ]
+  },
+  {
+   "id": 55,
+   "type": "gondola",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 56,
+   "type": "geladeira_loja",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "bebidas"
+    }
+   ]
+  },
+  {
+   "id": 57,
+   "type": "balcao_loja",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "caixa"
+    }
+   ]
+  },
+  {
+   "id": 58,
+   "type": "carteira",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "escola"
+    }
+   ]
+  },
+  {
+   "id": 59,
+   "type": "mesinha",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 60,
+   "type": "lousa",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 61,
+   "type": "banco_igreja",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "pulavel",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 62,
+   "type": "altar",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "igreja"
+    }
+   ]
+  },
+  {
+   "id": 63,
+   "type": "remedio",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "farmacia"
+    }
+   ]
+  },
+  {
+   "id": 64,
+   "type": "maca",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 65,
+   "type": "ipe",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 66,
+   "type": "arvore_praca",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 67,
+   "type": "jardineira",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "pulavel",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 68,
+   "type": "guarda_sol",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  }
+ ]
+}

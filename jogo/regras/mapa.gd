@@ -8,6 +8,10 @@ const SEM_GIRO := 0x0fffffff
 ## Meia espessura das paredes finas, em metros.
 const MEIA_PAREDE := 0.1
 
+## Mapas do jogo. O de teste continua para os testes e para os mundos guardados antes da Vila.
+const NOMES := ["vila", "teste"]
+
+var nome := ""
 var largura := 0
 var fundo := 0
 ## Número da peça -> { tipo, bloqueia, fina, esconde, pulavel, bloqueia_visao, interacao, tabela_de_saque }.
@@ -26,10 +30,15 @@ var vidro := PackedByteArray()
 ## Baús e fogueiras feitos pelos jogadores: bloco -> tipo.
 var construidos := {}
 
+static func abrir(qual: String) -> Mapa:
+	return carregar("res://mapas/%s.tmj" % qual)
+
 static func carregar(caminho := "res://mapas/teste.tmj") -> Mapa:
 	var tiled: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(caminho))
 	var conjunto: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(caminho.get_base_dir().path_join(tiled.tilesets[0].source)))
-	return ler(tiled, conjunto)
+	var m := ler(tiled, conjunto)
+	m.nome = caminho.get_file().get_basename()
+	return m
 
 static func ler(tiled: Dictionary, conjunto: Dictionary) -> Mapa:
 	var m := Mapa.new()
@@ -85,7 +94,7 @@ func dimensionar(l: int, f: int) -> void:
 ## Cópia em que portas e janelas podem mudar, todas fechadas.
 func terreno() -> Mapa:
 	var t := Mapa.new()
-	t.largura = largura; t.fundo = fundo; t.pecas = pecas; t.camadas = camadas; t.zonas = zonas
+	t.nome = nome; t.largura = largura; t.fundo = fundo; t.pecas = pecas; t.camadas = camadas; t.zonas = zonas
 	t.solido = solido.duplicate(); t.pulavel = pulavel.duplicate(); t.opaco = opaco.duplicate(); t.fina = fina; t.moita = moita; t.vidro = vidro.duplicate()
 	for o in Movel.listar(self):
 		o.aplicar(t, 0)

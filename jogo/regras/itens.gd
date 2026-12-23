@@ -82,6 +82,13 @@ const SAQUE := {
 	lenha = { vazio = 0, de = 2, ate = 4, itens = { madeira = 10, machado = 1, cogumelo = 2 } },
 	# "sempre": provisório, para testar as armas da etapa 5 no mapa de teste. Na Vila, elas voltam a ser raras.
 	acampamento = { vazio = 0, de = 3, ate = 5, sempre = { arco = 1, flecha = 10, besta = 1, virote = 6, pistola = 1, municao_pistola = 2, espingarda = 1, cartucho = 2, rifle = 1, municao_rifle = 1 }, itens = { agua = 5, feijao = 5, sardinha = 4, chocolate = 3, curativo = 3, mochila = 2.5, faca = 2.5, machado = 1.5, kit = 1, lanterna = 3, pilha = 2 } },
+	barraca = { vazio = 0, de = 3, ate = 5, itens = { agua = 5, feijao = 5, sardinha = 4, chocolate = 3, curativo = 3, mochila = 2.5, faca = 2.5, machado = 1.5, kit = 1, lanterna = 3, pilha = 2, arco = 1.2, flecha = 3, besta = 0.6, virote = 1.5, rifle = 0.25, municao_rifle = 0.6 } },
+	mercado = { vazio = 0.4, de = 1, ate = 3, itens = { feijao = 8, sardinha = 8, biscoito = 6, amendoim = 4, chocolate = 4, pao = 2, maca = 3, banana = 2, cenoura = 3, pilha = 2, pano = 2, garrafa = 2 } },
+	bebidas = { vazio = 0.3, de = 1, ate = 3, itens = { agua = 8, refrigerante = 8, leite = 3 } },
+	caixa = { vazio = 0.5, de = 1, ate = 2, itens = { chocolate = 5, biscoito = 3, pilha = 4, lanterna = 1.5, taco = 1, pistola = 0.3, municao_pistola = 0.8 } },
+	farmacia = { vazio = 0.25, de = 1, ate = 3, itens = { curativo = 10, kit = 3, pano = 4, agua = 1 } },
+	escola = { vazio = 0.55, de = 1, ate = 2, itens = { biscoito = 5, maca = 5, garrafa = 4, chocolate = 2, mochila = 1.5, pano = 1 } },
+	igreja = { vazio = 0.2, de = 1, ate = 3, itens = { pano = 8, agua = 4, pao = 4, garrafa = 2, lanterna = 1 } },
 	carro = { vazio = 0.35, de = 1, ate = 3, itens = { agua = 4, refrigerante = 4, biscoito = 4, pano = 4, kit = 1.5, sucata = 4, martelo = 1.5, taco = 1, mochila = 1, lanterna = 1.5, pilha = 1.5, pistola = 0.2, municao_pistola = 0.5 } },
 	lixo = { vazio = 0.3, de = 1, ate = 3, itens = { garrafa = 9, sucata = 6, pano = 4, sardinha = 2, madeira = 3 } },
 	bolsos = { vazio = 0.7, de = 1, ate = 1, itens = { pano = 6, biscoito = 3, chocolate = 2, garrafa = 2, curativo = 1.5, faca = 0.8, sucata = 2 } },
@@ -114,6 +121,12 @@ const NOME_MOVEL := {
 	caixote = "Caixote",
 	bancada = "Bancada",
 	lenha = "Pilha de lenha",
+	prateleira = "Prateleira",
+	geladeira_loja = "Geladeira de bebidas",
+	balcao_loja = "Caixa da loja",
+	carteira = "Carteira escolar",
+	altar = "Altar",
+	remedio = "Armário de remédios",
 }
 
 const ALCANCE := 1.6

@@ -30,10 +30,16 @@ func _init(t: Mapa, quebraveis: Dictionary) -> void:
 	_t = t
 	_quebraveis = quebraveis
 
-## Chamar quando uma porta ou janela muda.
-func limpar() -> void:
+## Chamar quando uma porta, janela ou construção muda. Sem o bloco, refaz o mapa inteiro.
+func limpar(bloco := -1) -> void:
 	_guardados.clear()
-	_custos.clear()
+	if bloco < 0:
+		_custos.clear()
+	elif not _custos.is_empty():
+		_custos[(bloco / _t.largura + 1) * (_t.largura + 2) + bloco % _t.largura + 1] = _custo_do_bloco(bloco)
+
+func _custo_do_bloco(i: int) -> int:
+	return 1 if not _t.solido[i] else PESO_CERCA if _t.pulavel[i] else PESO_FECHADO + PESO_TABUA * _quebraveis[i].tabuas if _quebraveis.has(i) else 0
 
 func _calcular_custos() -> void:
 	var l := _t.largura + 2
@@ -41,8 +47,7 @@ func _calcular_custos() -> void:
 	_custos.fill(0)
 	for z in _t.fundo:
 		for x in _t.largura:
-			var i := z * _t.largura + x
-			_custos[(z + 1) * l + x + 1] = 1 if not _t.solido[i] else PESO_CERCA if _t.pulavel[i] else PESO_FECHADO + PESO_TABUA * _quebraveis[i].tabuas if _quebraveis.has(i) else 0
+			_custos[(z + 1) * l + x + 1] = _custo_do_bloco(z * _t.largura + x)
 
 func _custo(x: int, z: int) -> int:
 	return 0 if x < 0 or z < 0 or x >= _t.largura or z >= _t.fundo else _custos[(z + 1) * (_t.largura + 2) + x + 1]

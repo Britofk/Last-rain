@@ -455,7 +455,7 @@ func _process(dt: float) -> void:
 	som.fundo("mata", (0.25 + 0.75 * dia) * (1 - 0.7 * chuva))
 	som.fundo("chuva", chuva * (0.45 if _dentro else 1.0))
 	som.fundo("grilos", (1 - dia) * (1 - chuva) * (0.35 if _dentro else 1.0))
-	som.fundo("agua", maxf(0, 1 - aqui.distance_to(Vector2(10, 52.5)) / 17))
+	som.fundo("agua", maxf(0, 1 - cenario.ate_a_agua(aqui) / 13))
 	for id: String in _corpos: # depois da câmera, para os nomes acompanharem este quadro
 		var c: Corpo = _corpos[id]
 		var j: Estado.Jogador = Rede.estado.jogadores.get(id)

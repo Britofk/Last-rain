@@ -569,7 +569,7 @@ func _montar_construcao(bloco: int) -> void:
 		_saque[bloco] = Itens.novo_bau(bloco, mapa.largura)
 	else:
 		_fogueiras.append(o.centro())
-	enxame.terreno_mudou()
+	enxame.terreno_mudou(bloco)
 
 ## Desmonta ou quebra. O que havia dentro fica no chão.
 func _demolir(bloco: int) -> void:
@@ -585,7 +585,7 @@ func _demolir(bloco: int) -> void:
 		estado.recipientes.erase(bloco)
 		for id: String in r.itens:
 			_derrubar(r.itens[id], o.x + 0.5, o.z + 0.5, id)
-	enxame.terreno_mudou()
+	enxame.terreno_mudou(bloco)
 
 ## Prega uma tábua na porta ou janela: gasta madeira e pregos, e precisa de martelo.
 func _pedido_pregar(_id: String, j: Estado.Jogador, c: Controle, dados: Dictionary) -> void:
@@ -1111,7 +1111,7 @@ func _mudar(o: Movel, novo: int) -> void:
 	e.estado = novo
 	e.tabuas = _tabuas.get(o.bloco, []).size()
 	o.aplicar(terreno, novo, e.tabuas)
-	enxame.terreno_mudou()
+	enxame.terreno_mudou(o.bloco)
 
 ## Pancada em porta ou janela fechada, de jogador ou de Oco. As tábuas aguentam primeiro.
 func _bater(bloco: int, dano: float) -> void:
@@ -1178,7 +1178,7 @@ func guardar() -> Dictionary:
 	for id: String in estado.jogadores:
 		if estado.jogadores[id].vida:
 			fora[controles[id].dono] = _ficha(estado.jogadores[id], controles[id])
-	var d := { versao = VERSAO_SALVA, minutos = minutos, chuva = _chuva, chuva_alvo = _chuva_alvo, muda_em = _muda_em, hora_da_horda = _hora_da_horda, ausentes = fora.duplicate(true),
+	var d := { versao = VERSAO_SALVA, mapa = mapa.nome, minutos = minutos, chuva = _chuva, chuva_alvo = _chuva_alvo, muda_em = _muda_em, hora_da_horda = _hora_da_horda, ausentes = fora.duplicate(true),
 		vidas = _vidas.duplicate(), tabuas = _tabuas.duplicate(true), proximo_item = _proximo_item, enxame = enxame.guardar(), bolsos = {}, cravadas = tiros.cravadas.duplicate(true) }
 	for id: String in bolsos:
 		d.bolsos[id] = bolsos[id].map(func(i: Estado.Item) -> Array: return [i.tipo, i.usos])

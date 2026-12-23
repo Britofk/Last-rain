@@ -16,7 +16,7 @@ import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer
 import sharp from "sharp";
 import { TRANSPOR, avancoTranspor } from "../shared/src/transpor.ts";
 import { conversor } from "./animacoes.mjs";
-import { VISUAIS, vestir } from "./visual.mjs";
+import { MORADORES, VISUAIS, vestir } from "./visual.mjs";
 
 const de = (p) => fileURLToPath(new URL(`./originais/${p}`, import.meta.url));
 const para = (p) => fileURLToPath(new URL(`../client/public/${p}`, import.meta.url));
@@ -212,7 +212,7 @@ async function textura(origem, destino, { saturacao, contraste }) {
  * Medidas em metros: l (largura), a (altura), f (fundo). Uma medida escala por igual; duas ou mais esticam.
  * Origem: centro da base. A frente olha para +z.
  */
-const K = "construcao/", M = "moveis/", C = "cidade/", S = "sobrevivencia/", E = "enfeites/", N = "mata/", F = "comida/", H = "socorros/", W = "zombie-kit/", T = "tiro/";
+const K = "construcao/", M = "moveis/", C = "cidade/", S = "sobrevivencia/", E = "enfeites/", N = "mata/", F = "comida/", H = "socorros/", W = "zombie-kit/", T = "tiro/", L = "loja/";
 const OBJETOS = {
   // Batente e caixilho sem a parede do kit, que é feita com textura no jogo. No kit, a parede corre no eixo z.
   janela_caixilho: { de: [K + "wall-window-square"], semParede: true, semVidro: true, estica: [0.98, 1, 1.3], giro: 90, sobe: 0.1 },
@@ -232,6 +232,8 @@ const OBJETOS = {
   placa: { de: [S + "signpost-single"], a: 1.5 }, saco: { de: [S + "bedroll"], f: 1.7 }, toco: { de: [N + "stump_round"], a: 0.45 }, cogumelo: { de: [N + "mushroom_redGroup"], a: 0.24 }, milho: { de: [N + "crops_cornStageC"], a: 1.25 }, abobora: { de: [N + "crop_pumpkin"], a: 0.34 },
   // KayKit Furniture Bits
   tapete: { de: [E + "rug_rectangle_A"], l: 2.6 }, tapete_listras: { de: [E + "rug_rectangle_stripes_B"], l: 2.3 }, tapete_oval: { de: [E + "rug_oval_A"], l: 2.2 }, abajur: { de: [E + "lamp_standing"], a: 1.55 }, quadro: { de: [E + "pictureframe_large_A"], a: 0.7 }, quadro_b: { de: [E + "pictureframe_large_B"], a: 0.7 }, quadro_c: { de: [E + "pictureframe_medium"], a: 0.55 },
+  // Loja, escola e igreja: Kenney Furniture Kit e Quaternius (Poly Pizza)
+  gondola: { de: [L + "prateleira"], l: 0.98, a: 1.6, f: 0.5 }, geladeira_loja: { de: [L + "geladeira_loja"], a: 1.95 }, mesinha: { de: [L + "mesa_escola"], l: 0.8, a: 0.72, f: 0.5 }, banco_igreja: { de: [L + "banco2"], l: 2.8, a: 0.95, f: 0.6, clareia: 2 },
 };
 /**
  * Itens. t: maior medida, em metros (um pouco acima do real, para enxergar no chão). cor: pinta a peça toda, mantendo claro e escuro.
@@ -388,6 +390,7 @@ const PARTES = {
     personagem("Zombie_Chubby", "OcoEncharcado", OCO, 0.5, false),
   ]),
   visuais: () => Promise.all(Object.entries(VISUAIS).map(([n, v]) => personagem(`Characters_${v.corpo}`, n, VIVO, 0.6, true, v))),
+  ocos: () => Promise.all(Object.entries(MORADORES).map(([n, v]) => personagem(`Characters_${v.corpo}`, n, OCO, 0.4, false, v))),
   natureza,
   objetos,
   itens,

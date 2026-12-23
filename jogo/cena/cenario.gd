@@ -8,10 +8,17 @@ const TC := Regras.TAMANHO_CHUNK
 ## Vizinhos na ordem de preferência para encostar um móvel, com o giro que o deixa de costas para a parede.
 const COSTAS := [[0, -1, 0.0], [-1, 0, PI / 2], [0, 1, PI], [1, 0, -PI / 2]]
 ## Móveis que não procuram parede para encostar.
-const SOLTOS := ["hidrante", "caixa", "barraca", "fogueira", "barril", "caixote", "tora", "lenha", "placa", "abajur", "mesa", "centro"]
+const SOLTOS := ["hidrante", "caixa", "barraca", "fogueira", "barril", "caixote", "tora", "lenha", "placa", "abajur", "mesa", "centro", "balcao_loja", "guarda_sol", "jardineira"]
+## Móveis virados para outro: quem senta na sala olha a televisão.
+const OLHA := { sofa = "tv", poltrona = "tv", banco_igreja = "altar", carteira = "lousa", mesinha = "lousa" }
 ## Árvores: modelo e escala. Pinheiros dominam a mata; perto das casas, árvores de copa larga.
 const MATA := [["Pine_1", 0.95], ["Pine_2", 0.95], ["Pine_3", 0.85], ["Pine_4", 0.95], ["CommonTree_1", 0.78], ["CommonTree_3", 0.72], ["CommonTree_4", 0.8]]
+## Na Vila, mata de copa larga e um ipê aqui e ali: pinheiro e árvore de outono não são daqui.
+const BRASIL := [["CommonTree_1", 0.85], ["CommonTree_2", 0.88], ["CommonTree_3", 0.8], ["CommonTree_4", 0.88], ["CommonTree_5", 0.85]]
 const QUINTAL := [["CommonTree_1", 0.8], ["CommonTree_2", 0.85], ["CommonTree_3", 0.72], ["CommonTree_5", 0.8], ["TwistedTree_1", 0.4], ["TwistedTree_3", 0.38]]
+
+## Partes de móveis e de prédios que só barram a passagem: o desenho vem de outra peça.
+const INVISIVEIS := ["resto", "estorvo", "mureta", "predio"]
 
 var mapa: Mapa
 ## Paredes, portas e janelas como estão agora.
@@ -27,6 +34,7 @@ var _construidos := {}
 var _lote_luzes: Array[Node3D] = []
 ## Tapetes, quadros e outros objetos soltos do mapa, por bloco.
 var _enfeites := {}
+var _agua := PackedVector2Array()
 ## Lotes do pedaço em montagem: tipo -> lista de [Transform3D, Color].
 var _lote_pecas := {}
 var _lote_plantas := {}
@@ -42,6 +50,10 @@ func montar(m: Mapa, objetos: Dictionary[String, ArrayMesh], para_sol: Vector3, 
 	_chao = Chao.new(m)
 	_casas.montar(m, objetos)
 	esquadrias.montar(m, objetos)
+	for i in m.camadas.chao.size(): # um bloco em cada nove basta
+		var b := Vector2i(i % m.largura, i / m.largura)
+		if b.x % 3 == 0 and b.y % 3 == 0 and m.tipo("chao", b.x, b.y) == "agua":
+			_agua.append(Vector2(b) + Vector2(0.5, 0.5))
 	add_child(_casas)
 	add_child(esquadrias)
 	var agua := _chao.superficie(para_sol, para_camera)
@@ -83,6 +95,13 @@ func mudar_objeto(bloco: int, estado: int, tabuas := 0) -> void:
 		esquadrias.mudar(bloco, estado)
 		esquadrias.pregar(bloco, tabuas)
 
+## Metros até a água mais próxima, para o som dela.
+func ate_a_agua(p: Vector2) -> float:
+	var d := 99.0
+	for a in _agua:
+		d = minf(d, p.distance_to(a))
+	return d
+
 ## Nome do chão num ponto, para o som dos passos.
 func solo(x: float, z: float) -> String:
 	return "moita" if mapa.na_moita(x, z) else mapa.tipo("chao", floori(x), floori(z))
@@ -94,8 +113,8 @@ func atualizar(jogador: Vector2, centro: Vector2) -> bool:
 		if maxi(absi(k.x - c.x), absi(k.y - c.y)) > ALCANCE + 1:
 			_chunks[k].queue_free()
 			_chunks.erase(k)
-	for b in range(maxi(0, c.y - ALCANCE), mini(ceili(mapa.fundo / float(TC)), c.y + ALCANCE + 1)):
-		for a in range(maxi(0, c.x - ALCANCE), mini(ceili(mapa.largura / float(TC)), c.x + ALCANCE + 1)):
+	for b in range(c.y - ALCANCE, c.y + ALCANCE + 1):
+		for a in range(c.x - ALCANCE, c.x + ALCANCE + 1):
 			var k := Vector2i(a, b)
 			if not _chunks.has(k):
 				_chunks[k] = _pedaco(a, b)
@@ -128,8 +147,8 @@ func _pedaco(a: int, b: int) -> Node3D:
 	_lote_pecas = {}
 	_lote_plantas = {}
 	_lote_luzes = []
-	for z in range(b * TC, mini((b + 1) * TC, mapa.fundo)):
-		for x in range(a * TC, mini((a + 1) * TC, mapa.largura)):
+	for z in range(b * TC, (b + 1) * TC):
+		for x in range(a * TC, (a + 1) * TC):
 			_bloco(x, z)
 	var no := Node3D.new()
 	no.add_child(_chao.pedaco(a * TC, b * TC, TC))
@@ -155,7 +174,21 @@ func _pedaco(a: int, b: int) -> Node3D:
 				no.add_child(malha)
 	return no
 
+## Além da borda o mapa continua em mata fechada, só para os olhos: ninguém chega lá.
+func _alem(x: int, z: int) -> void:
+	var solo_perto := mapa.tipo("chao", clampi(x, 0, mapa.largura - 1), clampi(z, 0, mapa.fundo - 1))
+	if solo_perto != "grama":
+		return
+	if posmod(x, 2) == posmod(z, 2) and _acaso(x, z, 12) < 0.2:
+		var t: Array = (BRASIL if mapa.nome == "vila" else MATA)[floori(_acaso(x, z, 13) * 5)]
+		_plantar(t[0], x, z, t[1], 10, "#cfd0b6", 0.6, 1.9 if t[0].begins_with("Pine") else 1.0)
+	elif _acaso(x, z, 14) < 0.5:
+		_plantar("Grass_Common_Short", x, z, 0.3, 40, "#aebb83", 1)
+
 func _bloco(x: int, z: int) -> void:
+	if x < 0 or z < 0 or x >= mapa.largura or z >= mapa.fundo:
+		_alem(x, z)
+		return
 	var chao := mapa.tipo("chao", x, z)
 	var parede := mapa.tipo("paredes", x, z)
 	var movel := mapa.tipo("moveis", x, z)
@@ -169,20 +202,24 @@ func _bloco(x: int, z: int) -> void:
 			_por("faixa", x, z + 0.5, PI / 2)
 	for e: Dictionary in _enfeites.get(Vector2i(x, z), []):
 		_por(str(e.props.modelo), e.x + e.largura / 2, e.z + e.fundo / 2, deg_to_rad(float(e.props.get("giro", 0))), float(e.props.get("altura", 0)))
-	if parede == "cerca":
-		_por("cerca", x + 0.5, z + 0.5)
+	if parede == "cerca" or parede == "muro":
+		_por(parede, x + 0.5, z + 0.5)
 		var n := 0
 		for d: Vector2i in [Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 1)]:
-			if mapa.tipo("paredes", x + d.x, z + d.y) == "cerca":
-				_por("trilho", x + 0.5, z + 0.5, n * PI / 2)
+			if mapa.tipo("paredes", x + d.x, z + d.y) in ["cerca", "muro", "parede"]:
+				_por("trilho" if parede == "cerca" else "muro_lado", x + 0.5, z + 0.5, n * PI / 2)
 			n += 1
-	if movel and movel != "resto":
+	if movel and not movel in INVISIVEIS:
 		_mobiliar(movel, x, z)
 	match nat:
+		"ipe", "arvore_praca", "jardineira":
+			_por(nat, x + 0.5, z + 0.5, r * 20 if nat != "jardineira" else 0.0)
 		"arvore":
 			var borda := mini(mini(x, z), mini(mapa.largura - 1 - x, mapa.fundo - 1 - z))
-			var lista := MATA if borda < 9 else QUINTAL
-			if r < 0.05:
+			var lista: Array = BRASIL if mapa.nome == "vila" else MATA if borda < 9 else QUINTAL
+			if mapa.nome == "vila" and r > 0.94:
+				_por("ipe", x + 0.5, z + 0.5, r * 400)
+			elif r < (0.02 if mapa.nome == "vila" else 0.05):
 				_plantar("DeadTree_5", x, z, 0.36, 10, "#e8ddd0", 0, 2.4)
 			else:
 				var t: Array = lista[floori(_acaso(x, z, 12) * lista.size())]
@@ -224,24 +261,34 @@ func _mobiliar(tipo: String, x: int, z: int) -> void:
 		var volta := (PI / 2 if deitado else 0.0) + (PI if _acaso(x, z, 90) < 0.5 else 0.0) + (_acaso(x, z, 91) - 0.5) * 0.08
 		_por("carro_%d" % ((x + z) % 3), x + (2 if deitado else 1), z + (1 if deitado else 2), volta)
 		return
-	var giro := 0.0
+	# Peça comprida atravessada: larga em z em vez de x, ou o contrário.
+	var virada := ocupa.x != ocupa.y and mapa.tipo("moveis", x + signi(ocupa.x - 1), z + signi(ocupa.y - 1)) != "resto"
+	if virada:
+		ocupa = Vector2i(ocupa.y, ocupa.x)
+	var giro := PI / 2 if virada else 0.0
 	var px := x + ocupa.x / 2.0
 	var pz := z + ocupa.y / 2.0
 	if tipo in ["poste", "banco"]:
 		giro = 0.0 if "asfalto" in [mapa.tipo("chao", x, z + 1), mapa.tipo("chao", x, z + 2)] else PI
-	elif tipo in ["sofa", "poltrona"]:
+	elif tipo in ["prateleira", "gondola"]: # em fila com as vizinhas
+		var fila := func(i: int, j: int) -> bool: return mapa.tipo("moveis", x + i, z + j) in ["prateleira", "gondola"]
+		giro = PI / 2 if (fila.call(0, 1) or fila.call(0, -1)) and not fila.call(1, 0) and not fila.call(-1, 0) else 0.0
+	elif OLHA.has(tipo):
 		var perto := 99
-		for j in range(-6, 7):
-			for i in range(-6, 7):
-				if absi(i) + absi(j) < perto and mapa.tipo("moveis", x + i, z + j) == "tv":
+		var longe := 12 if tipo == "banco_igreja" else 6
+		for j in range(-longe, longe + 1):
+			for i in range(-longe, longe + 1):
+				if absi(i) + absi(j) < perto and mapa.tipo("moveis", x + i, z + j) == OLHA[tipo]:
 					perto = absi(i) + absi(j)
-					giro = (0.0 if j > 0 else PI) if ocupa.x > 1 or absi(j) >= absi(i) else PI / 2 if i > 0 else -PI / 2
+					giro = (0.0 if j > 0 else PI) if ocupa.x > 1 or (ocupa.y == 1 and absi(j) >= absi(i)) else PI / 2 if i > 0 else -PI / 2
 	elif not tipo in SOLTOS:
 		for v: Array in COSTAS:
+			if ocupa.x != ocupa.y and (v[0] != 0) != virada:
+				continue
 			if mapa.tipo("paredes", x + (ocupa.x if v[0] > 0 else v[0]), z + (ocupa.y if v[1] > 0 else v[1])) in ["parede", "janela", "porta"]:
 				giro = v[2]
 				# A parede tem 20 cm e fica no meio do bloco dela: sobra espaço para encostar o móvel.
-				var recua: float = 0.3 if ocupa.x * ocupa.y > 1 else 0.9 - Pecas.ENCOSTA.get(tipo, 0.48)
+				var recua: float = 0.3 if ocupa.x * ocupa.y > 1 and tipo != "lousa" else 0.9 - Pecas.ENCOSTA.get(tipo, 0.48)
 				px += v[0] * recua
 				pz += v[1] * recua
 				break

@@ -7,7 +7,7 @@ var _nome := ""
 
 func _initialize() -> void:
 	var filtro: String = OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args() else ""
-	for arquivo in ["regras", "ocos", "mundo", "base", "tiro"]:
+	for arquivo in ["regras", "ocos", "mundo", "base", "tiro", "vila"]:
 		var s: GDScript = load("res://testes/%s.gd" % arquivo)
 		for m in s.get_script_method_list():
 			var nome: String = m.name

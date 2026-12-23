@@ -1,6 +1,6 @@
 extends Node
 ## Abre o jogo de verdade, passeia e guarda fotos da tela. Uso:
-## godot --path . res://testes/robo.tscn --windowed --resolution 1280x720 -- PASTA [lugares | combate | noite | base_a | base_b | anfitriao | visita | tiro | fogo | tiro_a | tiro_b]
+## godot --path . res://testes/robo.tscn --windowed --resolution 1280x720 -- PASTA [lugares | combate | noite | base_a | base_b | anfitriao | visita | tiro | fogo | tiro_a | tiro_b | vila | vila_casas | vila_corrida | vila_a | visita_vila]
 
 var jogo: Node
 var pasta := "user://"
@@ -11,6 +11,7 @@ func _ready() -> void:
 	Rede.porta_padrao = 2570 + absi(pasta.hash()) % 200 if a.size() < 3 else int(a[2]) # uma porta por pasta: vários testes juntos, e o a 2567 fica livre para quem está jogando
 	Opcoes.arquivo = pasta.path_join("opcoes_%s.cfg" % (a[1] if a.size() > 1 else "x"))
 	Salvos.pasta = pasta.path_join("mundos_" + (a[1] if a.size() > 1 else "lugares"))
+	Rede.mapa_novo = "vila" if a.size() > 1 and a[1].begins_with("vila") else "teste"
 	jogo = load("res://jogo/principal.tscn").instantiate()
 	add_child(jogo)
 	while not jogo._menu:
@@ -69,6 +70,74 @@ func lugares() -> void:
 	levar(16, 50)
 	await espera(1.5)
 	await foto("acude")
+
+## Passeio pela Vila do Calado. "vila" fotografa a cidade; "vila_casas", as vinte casas por fora e por dentro.
+func vila() -> void:
+	await foto("v_menu")
+	jogo._criar("", "Ana", "dandara")
+	await espera(2)
+	await foto("v_inicio")
+	_sem_ocos()
+	for p: Array in [["igreja", 69, 80], ["praca", 60, 88], ["escola", 125, 88], ["quadra", 110, 78], ["mercado", 66, 146], ["farmacia", 114, 126], ["prefeitura", 181, 98], ["posto", 10, 105], ["feira", 114, 145], ["acude", 36, 170], ["acampamento", 17, 23], ["rua", 94, 102], ["estacionamento", 68, 112],
+			["d_igreja", 66, 70], ["d_escola", 104, 66], ["d_mercado", 66, 132], ["d_farmacia", 110, 113]]:
+		levar(p[1] + 0.5, p[2] + 0.5)
+		await espera(0.9)
+		await foto("v_" + p[0])
+
+func _sem_ocos() -> void:
+	Rede._mundo.enxame.mentes.clear()
+	Rede._mundo.estado.ocos.clear()
+
+## Corre pelas ruas com todos os Ocos soltos e anota quanto cada quadro demorou.
+func vila_corrida() -> void:
+	var a := Time.get_ticks_msec()
+	jogo._criar("", "Ana", "caio")
+	while not eu():
+		await get_tree().process_frame
+	print("abriu em %d ms" % (Time.get_ticks_msec() - a))
+	await espera(2)
+	for rota: Array in [[Vector2(50, 102), Vector2(150, 102)], [Vector2(94, 180), Vector2(94, 20)], [Vector2(60, 52), Vector2(140, 52)]]:
+		var tempos: Array[float] = []
+		var desenhos := 0
+		var onde: Vector2 = rota[0]
+		levar(onde.x, onde.y)
+		await espera(1)
+		var fim := Time.get_ticks_msec() + 4500
+		var ultimo := Time.get_ticks_usec()
+		while Time.get_ticks_msec() < fim and onde != rota[1]:
+			await get_tree().process_frame
+			var agora := Time.get_ticks_usec() # o delta do Godot é suavizado e esconde os engasgos
+			var dt := (agora - ultimo) / 1e6
+			ultimo = agora
+			onde = onde.move_toward(rota[1], 8 * dt)
+			levar(onde.x, onde.y)
+			eu_no_servidor().vida = 100
+			tempos.append(dt * 1000)
+			desenhos = maxi(desenhos, int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)))
+		tempos.sort()
+		var n := tempos.size()
+		print("rua: %d quadros, meio %.1f ms, 95%% %.1f ms, 99%% %.1f ms, pior %.1f ms, até %d desenhos, %d Ocos na tela" % [n, tempos[n / 2], tempos[n * 95 / 100], tempos[n * 99 / 100], tempos[-1], desenhos, jogo._partida._ocos.size()])
+		await foto("rua%d" % int(onde.x))
+
+func eu_no_servidor() -> Estado.Jogador:
+	return Rede._mundo.estado.jogadores["1"]
+
+func vila_casas() -> void:
+	jogo._criar("", "Ana", "caio")
+	await espera(1.5)
+	_sem_ocos()
+	var m := Rede._mundo
+	var casas := m.mapa.zonas.filter(func(z: Dictionary) -> bool: return z.tipo == "interior" and z.nome.begins_with("Casa"))
+	for c: Dictionary in casas:
+		for dentro in [false, true]:
+			for t in 200:
+				var x: float = c.x + randf() * c.largura if dentro else c.x + c.largura / 2 + randf_range(-3, 3)
+				var z: float = c.z + randf() * c.fundo if dentro else c.z + c.fundo + randf_range(4, 6)
+				if m.terreno.cabe(x, z):
+					levar(x, z)
+					break
+			await espera(0.7)
+			await foto("%s_%s" % [c.nome.replace(" ", ""), "dentro" if dentro else "fora"])
 
 # ---------- dois jogos abertos: um "anfitriao" e um "visita" ----------
 
@@ -408,6 +477,67 @@ func base_b() -> void:
 	await espera(1)
 	await foto("bb_depois")
 	await espera(2)
+
+# ---------- dois jogos na Vila ----------
+
+func vila_a() -> void:
+	jogo._criar("", "Ana", "dandara")
+	await espera(0.5)
+	_anotar_codigo()
+	var m := Rede._mundo
+	confere("mundo novo abre na Vila", m.mapa.nome == "vila" and jogo._cenario.mapa.nome == "vila")
+	confere("Beto entrou", await ate(func() -> bool: return m.estado.jogadores.size() == 2, 25))
+	var b: Estado.Jogador = m.estado.jogadores["2"]
+	_sem_ocos()
+	# Beto diante de uma prateleira do mercado; Ana ao lado.
+	var saque := Itens.recipientes(m.mapa)
+	for r in saque.filter(func(k: Itens.Recipiente) -> bool: return k.tipo == "prateleira"):
+		var achou := false
+		for lado: Vector2 in [Vector2(0, 1), Vector2(0, -1), Vector2(1, 0), Vector2(-1, 0)]:
+			var p := Vector2(r.x + 0.5, r.z + 0.5) + lado * 0.95
+			var q := p + Vector2(lado.y, lado.x) * 1.2
+			var perto := Itens.recipiente_perto(m.terreno, saque, p.x, p.y, atan2(-lado.x, -lado.y))
+			if m.terreno.cabe(p.x, p.y) and m.terreno.cabe(q.x, q.y) and perto and perto.r == r:
+				b.x = p.x
+				b.z = p.y
+				b.direcao = atan2(-lado.x, -lado.y)
+				levar(q.x, q.y, b.direcao)
+				achou = true
+				break
+		if achou:
+			break
+	confere("Beto abriu a prateleira", await ate(func() -> bool: return m.estado.recipientes.size() > 0, 12))
+	await espera(1)
+	await foto("va_mercado")
+	# Os dois na praça, com um Oco de cada aparência.
+	b.x = 61.5
+	b.z = 89.5
+	levar(63.5, 89.5)
+	for i in 6:
+		m.enxame.por(Regras.Oco.COMUM if i < 5 else Regras.Oco.ENCHARCADO, 58.5 + i * 1.6, 95.5)
+	await espera(1.2)
+	await foto("va_praca")
+	b.vida = 100
+	confere("Ocos chegam à tela", jogo._partida._ocos.size() == 6)
+	await espera(3)
+
+func visita_vila() -> void: # começa com o outro mapa montado, para conferir a troca
+	confere("começa no mapa de teste", jogo._cenario.mapa.nome == "teste")
+	await _entrar_pelo_codigo()
+	jogo._menu._personagem = "caio"
+	jogo._menu._ao_entrar()
+	confere("entrou", await ate(func() -> bool: return eu() != null))
+	confere("trocou para a Vila", jogo._cenario.mapa.nome == "vila" and jogo._cenario.mapa.largura == 192)
+	await espera(2.5)
+	await toque(KEY_E)
+	confere("mochila abriu com o móvel", await ate(func() -> bool: return jogo._hud.mochila.visible, 6))
+	await espera(0.5)
+	await foto("vb_mercado")
+	await toque(KEY_TAB)
+	confere("viu os Ocos da praça", await ate(func() -> bool: return Rede.estado.ocos.size() == 6, 8))
+	await espera(1)
+	await foto("vb_praca")
+	confere("aviso do fim", await ate(func() -> bool: return jogo._menu.visible, 12))
 
 # ---------- armas de atirar ----------
 

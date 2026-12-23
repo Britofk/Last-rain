@@ -11,9 +11,12 @@ class Parte:
 		return p
 
 ## Quantos blocos cada móvel ocupa, em x e z, com a frente para +z. Os outros têm um só.
-const OCUPA := { cama = Vector2i(2, 2), mesa = Vector2i(2, 2), sofa = Vector2i(2, 1), banheira = Vector2i(2, 1), carro = Vector2i(2, 4), barraca = Vector2i(3, 3) }
+const OCUPA := { cama = Vector2i(2, 2), mesa = Vector2i(2, 2), sofa = Vector2i(2, 1), banheira = Vector2i(2, 1), carro = Vector2i(2, 4), barraca = Vector2i(3, 3),
+	lousa = Vector2i(3, 1), altar = Vector2i(3, 1), banco_igreja = Vector2i(3, 1), maca = Vector2i(1, 2) }
 ## Móveis que ficam encostados: a distância do centro até a parede de trás.
-const ENCOSTA := { armario = 0.32, estante = 0.32, geladeira = 0.34, tv = 0.24, criado = 0.26, lavatorio = 0.32, sofa = 0.1, vaso = 0.44 }
+const ENCOSTA := { armario = 0.32, estante = 0.32, geladeira = 0.34, tv = 0.24, criado = 0.26, lavatorio = 0.32, sofa = 0.1, vaso = 0.44, lousa = 0.06, remedio = 0.3 }
+## Altura do tampo de cada andar da prateleira.
+const PRATELEIRAS := [0.22, 0.53, 0.85, 1.16, 1.48]
 const BRANCA := Color("#efece2")
 
 ## Peças do mapa, por tipo.
@@ -34,9 +37,47 @@ static func montar(o: Dictionary[String, ArrayMesh]) -> Dictionary:
 	for x: float in [0.17, 0.38]: # estacas com a ponta aparada
 		trilho.caixa(x, 0.05, 0.035, 0.13, 0.66, 0.035, BRANCA).bloco(0.092, 0.092, 0.034, x, 0.71, 0.035, BRANCA, Basis(Vector3.BACK, PI / 4))
 	r.trilho = [Parte.nova(trilho.malha(), tabua)]
+	var branco := Color("#ddd6c6")
+	r.muro = [Parte.nova(Geo.new().caixa(0, 0, 0, 0.2, 0.92, 0.2, branco).caixa(0, 0.92, 0, 0.25, 0.06, 0.25, Color("#b9b2a2")).malha(), Materiais.obter({ textura = "reboco", por_metro = 0.4 }))]
+	r.muro_lado = [Parte.nova(Geo.new().caixa(0.25, 0, 0, 0.5, 0.78, 0.15, branco).caixa(0.25, 0.78, 0, 0.5, 0.05, 0.2, Color("#b9b2a2")).malha(), r.muro[0].material)]
+	_da_cidade(r, o, cor)
 	r.bau = [Parte.nova(bau().malha(), tabua)]
 	r.faixa = [Parte.nova(Geo.new().caixa(0, 0, 0, 1, 0.012, 0.16, Color("#b7a768")).malha(), cor, false)]
 	return r
+
+## Móveis de loja, escola e igreja: peças prontas com o que vai em cima delas.
+static func _da_cidade(r: Dictionary, o: Dictionary[String, ArrayMesh], cor: Material) -> void:
+	var vivas := ["#b5483c", "#d8a23c", "#3f7f9a", "#5f8f4a", "#d9d2c0", "#8a5a86", "#c9763a"]
+	var claras := ["#eef0ec", "#e3ebe8", "#cfe3da", "#f0f0ee", "#4f9a78", "#eef0ec", "#c2504a"]
+	for par: Array in [["prateleira", vivas, 0.8], ["gondola", vivas, 0.35], ["remedio", claras, 0.75]]:
+		var g := Geo.de_malha(o.gondola)
+		for andar in PRATELEIRAS.size():
+			for i in 6:
+				var s := fposmod(sin(andar * 12.9 + i * 78.2 + par[2] * 37) * 43758.5, 1.0)
+				if s < par[2]:
+					g.caixa(-0.35 + i * 0.14, PRATELEIRAS[andar], 0.02, 0.1 + s * 0.03, 0.12 + s * 0.1, 0.24, Color(par[1][(andar * 3 + i + int(s * 9)) % 7]))
+		r[par[0]] = [Parte.nova(g.malha(), cor)]
+	var carteira := Geo.de_malha(o.mesinha).juntar(Geo.de_malha(o.cadeira), Geo.posta(0, 0, -0.42))
+	r.mesinha = [Parte.nova(carteira.malha(), cor)]
+	r.carteira = [Parte.nova(Geo.new().juntar(carteira).caixa(0.1, 0.72, 0.02, 0.26, 0.05, 0.2, Color("#3f6f9a")).caixa(-0.18, 0.72, 0.05, 0.2, 0.02, 0.27, Color("#efeadb")).malha(), cor)]
+	var madeira := Color("#8a5c38")
+	r.balcao_loja = [Parte.nova(Geo.new().caixa(0, 0, 0, 1, 0.9, 0.56, madeira).caixa(0, 0.9, 0, 1, 0.06, 0.66, Color("#cfc6b2")).caixa(0.1, 0.96, 0.02, 0.36, 0.14, 0.34, Color("#4a4f55")).caixa(0.1, 1.1, -0.08, 0.3, 0.18, 0.06, Color("#30353a")).malha(), cor)]
+	r.lousa = [Parte.nova(Geo.new().caixa(0, 0.85, 0, 2.7, 1.2, 0.05, madeira).caixa(0, 0.92, 0.02, 2.56, 1.06, 0.04, Color("#2f5a46")).caixa(0, 0.82, 0.06, 2.5, 0.04, 0.1, madeira)
+		.caixa(-0.6, 1.6, 0.042, 0.8, 0.025, 0.004, Color("#dfe6df")).caixa(-0.7, 1.45, 0.042, 0.6, 0.025, 0.004, Color("#dfe6df")).caixa(0.6, 1.3, 0.042, 0.5, 0.025, 0.004, Color("#dfe6df")).malha(), cor)]
+	var ouro := Color("#d9b04c")
+	var altar := Geo.new().caixa(0, 0, 0, 2.3, 0.86, 0.6, Color("#cfc8b8")).caixa(0, 0.86, 0, 2.5, 0.05, 0.74, Color("#f3f0e8")).caixa(0, 0.5, 0.33, 0.7, 0.4, 0.03, Color("#a13a34"))
+	altar.caixa(0, 0.91, -0.1, 0.22, 0.05, 0.14, ouro).caixa(0, 0.96, -0.1, 0.05, 0.6, 0.05, ouro).caixa(0, 1.32, -0.1, 0.34, 0.05, 0.05, ouro)
+	for x: float in [-0.95, -0.75, 0.75, 0.95]:
+		altar.caixa(x, 0.91, 0, 0.1, 0.03, 0.1, ouro).caixa(x, 0.94, 0, 0.055, 0.24, 0.055, Color("#f6f1df"))
+	r.altar = [Parte.nova(altar.malha(), cor)]
+	var maca := Geo.new().caixa(0, 0.5, 0, 0.8, 0.06, 1.85, Color("#9aa4a8")).caixa(0, 0.56, 0, 0.76, 0.12, 1.8, Color("#e9eef0")).caixa(0, 0.66, -0.68, 0.6, 0.09, 0.34, Color("#f6f8f8")).caixa(0, 0.665, 0.35, 0.78, 0.03, 0.95, Color("#7fb0a6"))
+	for x: float in [-0.35, 0.35]:
+		for z: float in [-0.85, 0.85]:
+			maca.caixa(x, 0, z, 0.05, 0.5, 0.05, Color("#7f888c"))
+	r.maca = [Parte.nova(maca.malha(), cor)]
+	var predios := Geo.ler_modelos("predios")
+	for nome: String in ["ipe", "arvore_praca", "jardineira", "guarda_sol"]:
+		r[nome] = [Parte.nova(predios[nome], Materiais.obter({ alta = true }) if nome != "jardineira" else cor)]
 
 ## Baú de tábuas com cantoneiras de metal.
 static func bau() -> Geo:

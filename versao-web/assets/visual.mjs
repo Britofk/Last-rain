@@ -33,6 +33,26 @@ export const VISUAIS = {
   },
 };
 
+/** Moradores da Vila que viraram Ocos: o corpo é o de um sobrevivente, com a pele sem vida, a roupa desbotada e manchas escuras. */
+const mancha = (t, quanto) => { const s = Math.sin(Math.round(t.x * 14) * 12.9898 + Math.round(t.y * 14) * 78.233 + Math.round(t.z * 14) * 37.719) * 43758.5453; return s - Math.floor(s) < quanto; };
+const morador = (corpo, pele, roupas) => ({
+  corpo,
+  pinta: (t) => {
+    if (pele.includes(t.cor)) {
+      if (Math.abs(t.x) > 0.84 || (t.y > 0.27 && t.y < 0.36 && t.z > 0.12)) return "6a2a26"; // mãos e boca
+      return mancha(t, 0.05) ? "7a4238" : "93a878";
+    }
+    const nova = roupas[t.cor];
+    return nova && t.y < 0.3 && mancha(t, 0.07) ? "5a2a26" : nova;
+  },
+});
+export const MORADORES = {
+  OcoFeirante: morador("Lis", ["cc9c6c"], { "245484": "7c4a3a", b48424: "a8a088", "3c6c6c": "6d5a7a", "543c24": "4a4038", "6c2424": "54483c" }),
+  OcoPedreiro: morador("Matt", ["845424"], { b46c24: "8a8f94", "546c54": "4d5a70", "3c6c6c": "4d5a70", "3c240c": "2e2a28", b4846c: "b0a890" }),
+  OcoEstudante: morador("Sam", ["845424"], { "54543c": "c9cdc8", "9c3c0c": "3f5f96", b46c24: "3f5f96", "3c3c3c": "30405e", "543c24": "2e2622" }),
+  OcoAposentado: morador("Shaun", ["cc9c6c"], { "9c3c0c": "b9b9b0", "6c3c0c": "6b6250", "3c6c6c": "7b7358", "9c6c24": "8c7c5c", "9c843c": "a59a7a", "546c54": "7e5f4c" }),
+};
+
 const hex = (r, g, b) => [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
 
 /** Aplica um visual ao documento do corpo. "ler" abre um .glb de assets/originais. */

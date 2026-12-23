@@ -1,6 +1,6 @@
 # Última Chuva
 
-Sobrevivência zumbi isométrica para 1 a 4 jogadores, feita no **Godot 4.8**. Etapa atual: **5, arte** (faltam a Vila e os zumbis novos).
+Sobrevivência zumbi isométrica para 1 a 4 jogadores, feita no **Godot 4.8**. Etapa atual: **5, arte**.
 
 ## Jogar
 
@@ -54,7 +54,9 @@ Peso, efeito, dano, receitas e o que cada móvel guarda estão em `jogo/regras/i
 
 ## Editar o mapa
 
-Abra `mapas/teste.tmj` no Tiled, desenhe nas camadas `chao`, `paredes`, `moveis` e `natureza`, salve e abra o jogo de novo. As zonas e propriedades estão explicadas em `versao-web/README.md`.
+O jogo novo abre em `mapas/vila.tmj`, a Vila do Calado; `mapas/teste.tmj` é o mapa pequeno das primeiras etapas. Abra um deles no Tiled, desenhe nas camadas `chao`, `paredes`, `moveis` e `natureza`, salve e abra o jogo de novo. As zonas e propriedades estão explicadas em `versao-web/README.md`.
+
+A Vila também pode ser refeita do zero, com `npm run vila -- --refazer` em `versao-web`: isso apaga o que foi desenhado à mão. As plantas das casas estão em `versao-web/maps/gerar-vila.ts`, e o corte dos prédios em `versao-web/assets/predios.mjs`.
 
 ## Testes e servidor sem janela
 
@@ -66,7 +68,7 @@ godot --path . res://testes/robo.tscn --windowed -- PASTA_DAS_FOTOS combate
 godot --headless --path . -- --servidor
 ```
 
-O primeiro confere as regras. O segundo abre o jogo e joga sozinho; `lugares` tira fotos, e `anfitriao` com `visita`, abertos juntos, testam dois jogadores; `base_a` com `base_b` testam fechar e reabrir o mundo; `noite` mostra chuva, luzes e construções; `tiro` e `fogo` comem, bebem e atiram; `tiro_a` com `tiro_b` conferem isso a dois. `godot --path . -s testes/poses.gd -- FOTO.png arco` fotografa as mãos (também `armas`, `comida` e `recarga`). O terceiro abre só o servidor, que continua sempre o mesmo mundo (`servidor.mundo`) e o salva a cada minuto.
+O primeiro confere as regras. O segundo abre o jogo e joga sozinho; `lugares` tira fotos, e `anfitriao` com `visita`, abertos juntos, testam dois jogadores; `base_a` com `base_b` testam fechar e reabrir o mundo; `noite` mostra chuva, luzes e construções; `tiro` e `fogo` comem, bebem e atiram; `tiro_a` com `tiro_b` conferem isso a dois; `vila` e `vila_casas` fotografam a Vila, `vila_corrida` mede os quadros por segundo nela, e `vila_a` com `visita_vila` a testam a dois. `godot --path . -s testes/poses.gd -- FOTO.png arco` fotografa as mãos (também `armas`, `comida` e `recarga`). O terceiro abre só o servidor, que continua sempre o mesmo mundo (`servidor.mundo`) e o salva a cada minuto.
 
 ## Licenças
 

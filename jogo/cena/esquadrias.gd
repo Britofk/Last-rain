@@ -20,6 +20,8 @@ class Peca:
 
 ## Bloco -> Peca.
 var pecas := {}
+## Só as que ainda se mexem precisam de conta a cada quadro.
+var _mexendo := {}
 
 func montar(mapa: Mapa, objetos: Dictionary[String, ArrayMesh]) -> void:
 	var madeira := Materiais.obter({ alta = true, casa = true })
@@ -66,6 +68,8 @@ func mudar(bloco: int, estado: int, ja := false) -> void:
 	p.caindo = estado == Regras.PORTA.arrombada
 	if ja:
 		p.folha.rotation.y = p.alvo
+	else:
+		_mexendo[bloco] = p
 	if not p.caindo:
 		p.folha.rotation.x = 0
 		p.folha.position = Vector3(-0.46, 0, 0)
@@ -93,9 +97,11 @@ func pregar(bloco: int, n: int) -> void:
 func bater(bloco: int) -> void:
 	if pecas.has(bloco):
 		pecas[bloco].tremor = 1.0
+		_mexendo[bloco] = pecas[bloco]
 
 func animar(dt: float) -> void:
-	for p: Peca in pecas.values():
+	for bloco: int in _mexendo.keys():
+		var p: Peca = _mexendo[bloco]
 		if p.o.tipo == "porta":
 			p.folha.rotation.y += (p.alvo - p.folha.rotation.y) * (1 - exp(-11 * dt))
 			if p.caindo and p.folha.rotation.x < 1.52:
@@ -105,6 +111,8 @@ func animar(dt: float) -> void:
 			p.tremor = maxf(0, p.tremor - dt * 4)
 			var s := sin(p.tremor * 34) * 0.035 * p.tremor
 			p.no.position = Vector3(p.o.x + 0.5 + (0.0 if p.o.em_x else s), 0, p.o.z + 0.5 + (s if p.o.em_x else 0.0))
+		if p.tremor <= 0 and absf(p.alvo - p.folha.rotation.y) < 0.001 and (not p.caindo or p.folha.rotation.x >= 1.52):
+			_mexendo.erase(bloco)
 
 ## Troca a cor da madeira pela da casa, sem mexer no metal da maçaneta.
 static func _tingir(g: Geo, cor: Color) -> void:

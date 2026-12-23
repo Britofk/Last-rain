@@ -1,6 +1,8 @@
 class_name Casas
 extends Node3D
-## Casas de madeira no estilo dos subúrbios americanos: tábuas claras por fora, telhado cinza, varanda na frente.
+## As construções. Na Vila, casas do interior do Brasil: o telhado, a varanda e o andar de cima vêm prontos do Kit Prédios Brasil
+## (ver versao-web/assets/predios.mjs) e as paredes do térreo são feitas aqui, com a cor de cada casa.
+## No mapa de teste, casas de madeira com telhado e varanda feitos aqui.
 ## Portas e janelas são peças prontas; aqui entram a parede em volta delas, o telhado e os acabamentos.
 
 ## Meia espessura das paredes: a mesma da colisão.
@@ -12,7 +14,7 @@ const AZULEJO := Color("#c7dbd8")
 const BEIRA := 0.45
 const SUBIDA := 0.5
 
-## { zona, tapa, no }: o telhado de cada zona e as outras zonas que ele encobre.
+## { zona, tapa, no }: o telhado de cada zona e as outras zonas que ele encobre. "partes": as zonas que somem com ele, num prédio de várias.
 var _telhados: Array[Dictionary] = []
 var _mapa: Mapa
 var _batente: Geo
@@ -27,8 +29,11 @@ func montar(mapa: Mapa, objetos: Dictionary[String, ArrayMesh]) -> void:
 	var tijolo := Materiais.obter({ textura = "tijolo", por_metro = 0.6, alta = true })
 	var liso := Materiais.obter({ alta = true })
 	var interiores := mapa.zonas.filter(func(z: Dictionary) -> bool: return z.tipo == "interior")
+	_predios(mapa, interiores, liso)
 	for z: Dictionary in interiores:
 		_paredes(z)
+		if z.props.has("grupo"):
+			continue
 		var partes := [[_telhado(z, false, Color(str(z.props.get("telha", "#8b8f96")))), telha], [_telhado(z, true, Color(z.cor)), oitao], [_beiral(z), liso]]
 		if z.props.has("chamine_x"):
 			var topo := H + minf(z.largura, z.fundo) / 2 * 0.5 + 0.75
@@ -43,6 +48,37 @@ func montar(mapa: Mapa, objetos: Dictionary[String, ArrayMesh]) -> void:
 				_cobrir(v, [casa], [[_alpendre(v, sul, Color(str(v.props.get("telha", "#8b8f96")))), telha], [_forro(v, sul), liso]])
 				_colunas(v, sul, Geo.de_malha(objetos.coluna), liso)
 				break
+
+## Prédios do kit: "cima" some com o telhado, "fora" fica; os marcos da cidade são uma peça só.
+func _predios(mapa: Mapa, interiores: Array, m: Material) -> void:
+	var lotes := mapa.zonas.filter(func(z: Dictionary) -> bool: return z.tipo == "predio")
+	if lotes.is_empty():
+		return
+	var modelos := Geo.ler_modelos("predios")
+	for l: Dictionary in lotes:
+		var nome: String = l.props.modelo
+		var no := Node3D.new()
+		no.transform = Geo.posta(l.x + l.largura / 2, 0, l.z + l.fundo / 2, deg_to_rad(l.props.giro))
+		add_child(no)
+		var cima := Node3D.new()
+		no.add_child(cima)
+		for par: Array in [[no, nome], [no, nome + "_fora"], [cima, nome + "_cima"], [cima, nome + "_cor"]]:
+			if not modelos.has(par[1]):
+				continue
+			var i := MeshInstance3D.new()
+			i.mesh = modelos[par[1]]
+			if par[1].ends_with("_cor"):
+				var g := Geo.de_malha(i.mesh)
+				g.c.fill(Color(l.cor))
+				i.mesh = g.malha()
+			i.material_override = m
+			par[0].add_child(i)
+		if l.props.has("grupo"):
+			var partes := interiores.filter(func(z: Dictionary) -> bool: return z.props.get("grupo") == l.props.grupo)
+			var tudo := Rect2(partes[0].x, partes[0].z, partes[0].largura, partes[0].fundo)
+			for p: Dictionary in partes:
+				tudo = tudo.merge(Rect2(p.x, p.z, p.largura, p.fundo))
+			_telhados.append({ zona = { nome = l.nome, tipo = "interior", x = tudo.position.x, z = tudo.position.y, largura = tudo.size.x, fundo = tudo.size.y }, partes = partes, tapa = [], no = cima })
 
 func _cobrir(zona: Dictionary, tapa: Array, partes: Array) -> void:
 	var no := Node3D.new()
@@ -61,7 +97,7 @@ static func _por(onde: Node3D, g: Geo, m: Material) -> void:
 func atualizar(x: float, z: float) -> Dictionary:
 	var casa := {}
 	for t in _telhados:
-		var dentro := Mapa.dentro_da_zona(t.zona, x, z)
+		var dentro: bool = Mapa.dentro_da_zona(t.zona, x, z) and (not t.has("partes") or t.partes.any(func(o: Dictionary) -> bool: return Mapa.dentro_da_zona(o, x, z)))
 		t.no.visible = not dentro and not t.tapa.any(func(o: Dictionary) -> bool: return Mapa.dentro_da_zona(o, x, z))
 		if dentro and t.zona.tipo == "interior":
 			casa = t.zona
@@ -70,6 +106,8 @@ func atualizar(x: float, z: float) -> Dictionary:
 ## As paredes de uma casa em construção: um conjunto de triângulos por acabamento.
 class Obra:
 	var casa: Dictionary
+	## As outras partes do mesmo prédio: a parede entre duas não tem lado de fora.
+	var vizinhas := []
 	var x0: int
 	var z0: int
 	var x1: int
@@ -96,6 +134,13 @@ class Obra:
 		var vx := x + (1 if n == 0 else -1 if n == 1 else 0)
 		var vz := z + (1 if n == 2 else -1 if n == 3 else 0)
 		if not na(vx, vz):
+			if vizinhas.any(func(v: Dictionary) -> bool: return Mapa.dentro_da_zona(v, vx, vz)):
+				return
+			if casa.props.has("fora"): # barrado de tinta mais escura embaixo, como nas casas do interior
+				var acabamento: String = "tabuado" if casa.props.fora == "tabuado" else "liso"
+				_faixa("liso", Color(str(casa.props.barra)), 0, 0.6, x, z, n, a, b, fixo, y0, y1, eixo)
+				_faixa(acabamento, Color(casa.cor), 0.6, H, x, z, n, a, b, fixo, y0, y1, eixo)
+				return
 			_faixa("tijolo", Color("#a8776a"), 0, 0.28, x, z, n, a, b, fixo, y0, y1, eixo)
 			_faixa("tabuado", Color(casa.cor), 0.28, H, x, z, n, a, b, fixo, y0, y1, eixo)
 		else:
@@ -129,6 +174,9 @@ func _paredes(c: Dictionary) -> void:
 	var o := Obra.new()
 	o.casa = c
 	o.mapa = _mapa
+	if c.props.has("grupo"):
+		o.vizinhas = _mapa.zonas.filter(func(z: Dictionary) -> bool: return z.tipo == "interior" and z != c and z.props.get("grupo") == c.props.grupo)
+	var do_kit: bool = c.props.has("fora")
 	o.x0 = int(c.x)
 	o.z0 = int(c.z)
 	o.x1 = int(c.x + c.largura) - 1
@@ -152,7 +200,7 @@ func _paredes(c: Dictionary) -> void:
 					if su: o.trecho(x, z, false, E, 0.5, 0, H)
 				else:
 					o.trecho(x, z, false, -0.5 if no else -E, 0.5 if su else E, 0, H, not no, not su)
-				if x in [o.x0, o.x1] and z in [o.z0, o.z1]: # cantoneira branca nas quinas
+				if not do_kit and x in [o.x0, o.x1] and z in [o.z0, o.z1]: # cantoneira branca nas quinas
 					liso.caixa(cx, 0, cz, 0.27, H, 0.27, BRANCO).marcar(cx, cz, 0)
 			elif t == "janela" or t == "porta":
 				var em_x := oe and le
@@ -168,7 +216,7 @@ func _paredes(c: Dictionary) -> void:
 				o.trecho(x, z, em_x, 0.44, 0.5, 0.8, 2, true, false)
 				liso.juntar(_caixilho, onde).marcar(cx, cz, ei)
 				var fora := (-1 if z == o.z0 else 1 if z == o.z1 else 0) if em_x else (-1 if x == o.x0 else 1 if x == o.x1 else 0)
-				if not fora:
+				if not fora or (do_kit and not c.nome.begins_with("Casa")):
 					continue
 				var d := fora * (E + 0.03)
 				for lado: float in [-0.72, 0.72]:

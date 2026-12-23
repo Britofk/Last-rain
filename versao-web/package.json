@@ -16,6 +16,8 @@
     "build": "npm run build -w client",
     "jogar": "npm run build && npm run start -w server",
     "arte": "tsx assets/preparar.mjs",
+    "vila": "tsx maps/gerar-vila.ts",
+    "predios": "node assets/predios.mjs",
     "arte:godot": "node assets/para-godot.mjs"
   },
   "engines": {

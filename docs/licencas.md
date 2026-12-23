@@ -2,7 +2,10 @@
 
 | Material | Autor | Licença | Origem | Onde está |
 | --- | --- | --- | --- | --- |
-| Personagens Dandara (corpo Sam) e Caio (corpo Matt), e dois zumbis (Zombie Apocalypse Kit) | Quaternius | CC0 1.0 | https://quaternius.com/packs/zombieapocalypsekit.html | `versao-web/assets/originais/zombie-kit`, `arte/modelos` |
+| Personagens Dandara (corpo Sam) e Caio (corpo Matt), e os zumbis: os dois do kit e quatro moradores (corpos Lis, Matt, Sam e Shaun) (Zombie Apocalypse Kit) | Quaternius | CC0 1.0 | https://quaternius.com/packs/zombieapocalypsekit.html | `versao-web/assets/originais/zombie-kit`, `arte/modelos` |
+| Casas, igreja, escola, mercado, farmácia (posto de saúde), prefeitura, posto de combustível, galpão da feira, caixa d'água, ipê, jardineira e guarda-sol (Kit Prédios Brasil Low Poly) | Kayque Rotondo (kkyqr) | CC0 1.0 | https://kkyqr.itch.io/low-poly-brazil-buildings-kit, https://github.com/kayquer/kit-predios-brasil-lowpoly | `versao-web/assets/originais/predios-brasil` (com a licença), `arte/modelos/predios.glb` |
+| Prateleira do mercado (Shelf Tall), geladeira de bebidas (Can Fridge) e banco da igreja (Bench) | Quaternius | CC0 1.0 | https://poly.pizza/m/TDgvIuorcX, https://poly.pizza/m/8OHbykvREu, https://poly.pizza/m/jLxjFxFRpw | `versao-web/assets/originais/loja`, `arte/modelos/objetos.glb` |
+| Carteira da escola (Desk) | Kenney | CC0 1.0 | https://poly.pizza/m/6PbVkqPzEU | `versao-web/assets/originais/loja`, `arte/modelos/objetos.glb` |
 | Árvores, arbustos, capim, flores e pedras (Stylized Nature MegaKit) | Quaternius | CC0 1.0 | https://quaternius.com/packs/stylizednaturemegakit.html | `versao-web/assets/originais/natureza`, `arte/modelos/natureza.glb` |
 | Texturas painted_plaster_wall, weathered_brown_planks, wood_floor_worn, asphalt_02, dirt_floor e leafy_grass | Poly Haven | CC0 1.0 | https://polyhaven.com/textures | `versao-web/assets/originais/texturas`, `arte/texturas` |
 | Animações de agachar, rolar, mexer e dos zumbis (Universal Animation Library 1) | Quaternius | CC0 1.0 | https://quaternius.com/packs/universalanimationlibrary.html | `versao-web/assets/originais/animacoes`, dentro dos modelos dos personagens |
@@ -57,8 +60,8 @@
 
 **Vozes do Rubber Ducky Games:** as gravações originais não vão para o repositório público, só as versões editadas em `arte/sons`. Para refazer os sons, baixe-as da página acima para `versao-web/assets/originais/sons`. antes de vender o jogo, pedir a confirmação por escrito ou trocar por outras.
 
-**Alterações feitas** (tudo em `versao-web/assets/preparar.mjs` e `versao-web/assets/para-godot.mjs`): conversão para `.glb` comprimido, menos triângulos, armas separadas dos personagens e golpes espelhados para a mão direita, animações não usadas removidas, braço esquerdo com o movimento espelhado do direito, arbusto vermelho trocado pela folha verde das árvores, brilho das texturas igualado, roupas da Dandara e do Caio recoloridas e sem algumas peças (`versao-web/assets/visual.mjs`).
+**Alterações feitas** (tudo em `versao-web/assets/preparar.mjs` e `versao-web/assets/para-godot.mjs`): conversão para `.glb` comprimido, menos triângulos, armas separadas dos personagens e golpes espelhados para a mão direita, animações não usadas removidas, braço esquerdo com o movimento espelhado do direito, arbusto vermelho trocado pela folha verde das árvores, brilho das texturas igualado, roupas da Dandara e do Caio recoloridas e sem algumas peças, moradores com pele, roupas e manchas de zumbi (`versao-web/assets/visual.mjs`). Os prédios do Kit Brasil foram cortados na altura do teto para o interior aparecer, e cada parte ganhou a cor da casa no mapa (`versao-web/assets/predios.mjs`).
 
 **Origem dos outros arquivos:** os kits do Kenney e do Kay Lousberg vieram de cópias em OpenGameArt e no GitHub, com o arquivo de licença CC0 junto quando havia. Nos sons marcados só como "autores em OpenGameArt" falta anotar o nome de quem fez e a página exata; a licença CC0 não exige crédito, mas isso deve ser completado antes de vender o jogo.
 
-O mapa, as plantas das casas, as cores, as tábuas, o baú, a lanterna, as pilhas e a caixa de pregos são próprios. Paredes, telhados e cercas são montados no jogo com as texturas acima.
+O mapa, as plantas das casas, as cores, as tábuas, o baú, a lanterna, as pilhas e a caixa de pregos são próprios. Paredes, telhados e cercas do mapa de teste, e as paredes de dentro das casas da Vila, são montados no jogo com as texturas acima.

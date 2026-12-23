@@ -12,6 +12,9 @@ const DUAS_MAOS := ["Empurrao", "Transpor", "Rolar", "Recuar", "DesviarEsq", "De
 const REPETEM := ["Idle", "Walk", "Run", "Run_Arms", "Agachado", "AndarAgachado", "OcoParado", "OcoAndar"]
 ## Encaixe das armas do kit no osso da mão direita.
 static var NA_MAO := Transform3D(Basis(Quaternion(0.43332, -0.55689, -0.43981, 0.55559).normalized()) * Basis(Vector3.BACK, PI), Vector3(-0.0116, 0.1046, -0.0458))
+## Quem um Oco comum foi em vida. Só muda a aparência: a força é a mesma.
+const MORADORES := ["OcoComum", "OcoFeirante", "OcoPedreiro", "OcoEstudante", "OcoAposentado"]
+const TINTAS := [Color("#e6e6d6"), Color("#d9dcc0"), Color("#c3cdb4"), Color("#d8c9b8"), Color("#bcc8cc")]
 static var _materiais := {}
 
 class Aparencia:
@@ -43,8 +46,10 @@ static func de_oco(tipo: int, origem: String, acaso: float) -> Aparencia:
 		a.tinta = Color("#ff9d8c")
 		a.base[A.CORRER] = ["Run_Arms", 0.75]
 	else:
+		if tipo == Regras.Oco.COMUM:
+			a.modelo = MORADORES[int(acaso * 997) % MORADORES.size()]
 		a.escala = 0.98 + acaso * 0.12
-		a.tinta = Color("#a9c4c9") if tipo == Regras.Oco.ENCHARCADO else Color("#d9dcc0") if acaso < 0.5 else Color("#b9c6a4")
+		a.tinta = Color("#a9c4c9") if tipo == Regras.Oco.ENCHARCADO else TINTAS[int(acaso * 7919) % TINTAS.size()]
 	return a
 
 var _ap: Aparencia

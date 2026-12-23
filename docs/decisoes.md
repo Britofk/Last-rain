@@ -79,4 +79,10 @@ Ajustes técnicos da etapa 5:
 - As mãos são calculadas em cima da animação: a palma encosta no objeto e os dedos fecham conforme a grossura dele (`jogo/cena/bracos.gd`).
 - A força do arco muda alcance e dano. O servidor calcula o voo da flecha e quem ela acerta; a linha pontilhada usa a mesma conta.
 - Flechas e virotes que não quebram podem ser recolhidos.
-- A planta da Vila está em `docs/vila-planta.png` e, em números, em `docs/vila-planta.json`. Só entra no jogo depois de aprovada.
+- A planta aprovada da Vila está em `docs/vila-planta.png` e, em números, em `docs/vila-planta.json`.
+- As casas seguem o interior do Brasil, com os modelos do Kit Prédios Brasil Low Poly. Isso substitui o estilo de subúrbio americano, que ficou só no mapa de teste.
+- Mundo novo abre na Vila do Calado (192 × 192). Mundo salvo antes continua no mapa de teste em que nasceu.
+- Entra-se nas 20 casas, na igreja, na escola, no mercado e na farmácia. Prefeitura e posto de combustível são só fachada, e o andar de cima dos sobrados não tem escada por dentro.
+- No mercado, só uma parte das prateleiras tem o que pegar.
+- O Oco comum pode ter sido um de quatro moradores, ou o zumbi do kit. A aparência não muda a força e é igual para todos os jogadores.
+- Além da borda do mapa há mata só para os olhos.

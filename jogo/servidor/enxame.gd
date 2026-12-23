@@ -83,8 +83,8 @@ func _init(mapa: Mapa, quebraveis: Dictionary) -> void:
 	_caminhos = Caminhos.new(mapa, quebraveis)
 
 ## Uma porta ou janela mudou: os caminhos precisam ser refeitos.
-func terreno_mudou() -> void:
-	_caminhos.limpar()
+func terreno_mudou(bloco := -1) -> void:
+	_caminhos.limpar(bloco)
 
 static func _dist(c: Estado.Oco, x: float, z: float) -> float:
 	return Vector2(c.x - x, c.z - z).length()

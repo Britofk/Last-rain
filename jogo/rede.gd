@@ -16,7 +16,7 @@ signal terminou(motivo: String)
 signal salvou(certo: bool)
 
 ## Muda quando servidor e jogador deixam de se entender.
-const VERSAO := 3
+const VERSAO := 4
 ## Segundos entre um salvamento e outro.
 const SALVAR_A_CADA := 60.0
 const LETRAS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -28,6 +28,10 @@ const PEDIDOS_POR_SEGUNDO := 80
 var estado := Estado.new()
 ## Número do personagem deste jogador, ou vazio fora do jogo.
 var eu := ""
+## Mapa em que se joga, dito por quem abriu o mundo.
+var mapa := ""
+## Mapa dos mundos novos. Os testes usam o pequeno.
+var mapa_novo := "vila"
 ## Código do mundo aberto.
 var codigo := ""
 
@@ -123,7 +127,8 @@ func criar(porta := porta_padrao, arquivo := "", nome := "Mundo") -> String:
 		return "Já existe um mundo aberto neste computador."
 	p.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
 	multiplayer.multiplayer_peer = p
-	_mundo = Mundo.new()
+	var qual: String = guardado.mundo.get("mapa", "teste") if guardado else mapa_novo
+	_mundo = Mundo.new(Mapa.abrir(qual if qual in Mapa.NOMES else "vila"))
 	if guardado:
 		_mundo.restaurar(guardado.mundo)
 	_arquivo = arquivo if arquivo else Salvos.novo_nome()
@@ -300,7 +305,7 @@ func _quer_voltar(versao: Variant, chave: Variant) -> void:
 func _acolher(quem: int, id: String) -> void:
 	_retrato_ate_agora()
 	_donos[quem] = id
-	_bem_vindo.rpc_id(quem, id, _mundo.estado.tick, Estado.diferenca({}, _retrato))
+	_bem_vindo.rpc_id(quem, _mundo.mapa.nome, id, _mundo.estado.tick, Estado.diferenca({}, _retrato))
 
 @rpc("any_peer", "call_local", "reliable")
 func _pedido(pedido: Variant, dados: Variant) -> void:
@@ -354,7 +359,12 @@ func _passo(tick: int, d: Dictionary) -> void:
 	passou.emit()
 
 @rpc("authority", "call_local", "reliable")
-func _bem_vindo(id: String, tick: int, tudo: Dictionary) -> void:
+func _bem_vindo(qual_mapa: String, id: String, tick: int, tudo: Dictionary) -> void:
+	if not qual_mapa in Mapa.NOMES:
+		fechar.call_deferred()
+		recusou.emit("Este mundo usa um mapa que esta versão do jogo não tem.")
+		return
+	mapa = qual_mapa
 	var voltando := eu != ""
 	eu = id
 	if voltando: # o mesmo objeto, para quem já o está lendo

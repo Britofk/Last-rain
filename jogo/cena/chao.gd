@@ -18,12 +18,23 @@ func _init(mapa: Mapa) -> void:
 	a.fill(Color(0, 0, 0, 0))
 	b.fill(Color(0, 0, 0, 0))
 	_agua.resize(l * mapa.fundo)
+	# De uma vez, por zona: olhar todas as zonas em cada bloco não cabe num mapa grande.
+	var dentro := PackedByteArray()
+	var varanda := PackedByteArray()
+	dentro.resize(l * mapa.fundo)
+	varanda.resize(l * mapa.fundo)
+	for c in mapa.zonas:
+		if c.tipo == "interior" or c.tipo == "varanda":
+			for z in range(int(c.z), int(c.z + c.fundo)):
+				for x in range(int(c.x), int(c.x + c.largura)):
+					(dentro if c.tipo == "interior" else varanda)[z * l + x] = 1
+	var na_beira := func(i: int) -> bool: return [1, -1, l, -l, l + 1, l - 1, 1 - l, -1 - l].any(func(d: int) -> bool: return not dentro[i + d])
 	for z in mapa.fundo:
 		for x in l:
 			# Embaixo das paredes de fora o piso para no meio da parede, para não aparecer no jardim.
-			if mapa.fina[z * l + x] and mapa.zonas.any(func(c: Dictionary) -> bool: return c.tipo == "interior" and Mapa.dentro_da_zona(c, x, z) and (x == c.x or z == c.z or x == c.x + c.largura - 1 or z == c.z + c.fundo - 1)):
+			if mapa.fina[z * l + x] and dentro[z * l + x] and na_beira.call(z * l + x):
 				continue
-			if mapa.zonas.any(func(c: Dictionary) -> bool: return c.tipo == "varanda" and Mapa.dentro_da_zona(c, x, z)):
+			if varanda[z * l + x]:
 				b.set_pixel(x, z, Color(0, 0, 1, 0))
 				continue
 			match mapa.tipo("chao", x, z):
