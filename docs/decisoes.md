@@ -53,5 +53,19 @@ Ajustes técnicos da etapa 3:
 - Água da torneira adoece, por causa do fungo. Ferver num fogão ou numa fogueira resolve.
 - A mochila aumenta a carga em 6 kg. Não dá para passar do peso máximo.
 - Com arma, o terceiro golpe seguido continua sendo o empurrão.
-- Quem morre leva os itens para o Oco em que se transforma; derrubado, ele os deixa no chão. Quem sai do mundo deixa as coisas onde estava. Um Oco comum às vezes tem algo no bolso.
+- Quem morre leva os itens para o Oco em que se transforma; derrubado, ele os deixa no chão. Um Oco comum às vezes tem algo no bolso.
 - Armas de fogo, cansaço (sono) e infecção ficaram de fora.
+
+Ajustes técnicos da etapa 4:
+
+- O mundo começa às 8h do dia 1. Um dia são 40 minutos reais; escurece entre 18h e 20h e clareia entre 5h e 7h30.
+- À noite os Ocos enxergam pouco mais da metade, ouvem 20% melhor e andam 10% mais rápido. Lanterna, poste e fogueira anulam a vantagem do escuro: quem está na luz é visto de longe.
+- Às 21h, 0h e 3h um bando procura alguém: 4 Ocos no dia 1, mais 2 por dia, até 12.
+- A chuva vem depois de 5 a 14 horas secas e dura de 2 a 6 horas do jogo. Os Ocos ficam 40% mais rápidos, andam mais juntos e ouvem menos.
+- A luz da rua e das casas acaba no fim do dia 3.
+- Porta e janela recebem até 4 tábuas, de 80 de vida cada (120 as do Tonho, que também prega mais depressa). Com 3 não se vê através da janela. Os Ocos precisam derrubar todas antes da porta ou do vidro, e preferem a entrada mais fraca.
+- Baú (4 madeiras, 4 pregos) e fogueira (3 madeiras) vão no bloco à frente, nunca ao lado de porta nem na água. Os Ocos podem quebrá-los, para ninguém se trancar num cercado de baús.
+- Madeira também sai de árvore, com machado, e pregos saem de sucata, com martelo.
+- O personagem de quem sai fica guardado, com o que carrega, e ninguém mais pode usá-lo. A pessoa é reconhecida pelo nome.
+- O mundo salvo traz tudo: hora, chuva, Ocos, portas, tábuas, móveis, chão, personagens e mortos. Só as ações em andamento recomeçam.
+- O salvamento usa arquivos do próprio Godot em vez de SQLite: um por mundo, sem instalar nada.

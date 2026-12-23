@@ -6,7 +6,7 @@ signal sair
 signal renascer(personagem: String)
 
 const MEDIDORES := [["comida", "Comida", "#2b2a24", "#b98a4a"], ["agua", "Água", "#2b2a24", "#5b93a6"], ["folego", "Fôlego", "#26302c", "#7fa06a"], ["vida", "Vida", "#3a2422", "#b9483a"]]
-const TECLAS := [["W A S D", "andar"], ["Shift", "correr"], ["C", "agachar"], ["Espaço", "pular"], ["Espaço 2×", "esquivar"], ["E", "abrir e vasculhar"], ["Tab", "mochila"], ["R", "trocar arma"], ["Clique", "bater"], ["Roda", "zoom, segure e arraste para ver o mapa"], ["F11", "tela cheia"]]
+const TECLAS := [["W A S D", "andar"], ["Shift", "correr"], ["C", "agachar"], ["Espaço", "pular"], ["Espaço 2×", "esquivar"], ["E", "abrir e vasculhar"], ["Tab", "mochila"], ["R", "trocar arma"], ["L", "lanterna"], ["B", "pregar tábua"], ["X", "tirar tábua"], ["Clique", "bater"], ["Roda", "zoom, segure e arraste para ver o mapa"], ["F11", "tela cheia"]]
 
 var mochila: Mochila
 var _retratos: Dictionary
@@ -28,6 +28,9 @@ var _conexao := PanelContainer.new()
 var _botao_som: Button
 ## O que cada parte mostra agora, para só refazer o que mudou.
 var _antes := {}
+var _hora := Estilo.sombra(Estilo.texto("", 20, Estilo.PAPEL, "600"))
+var _aviso := Estilo.sombra(Estilo.texto("", 18, Estilo.PAPEL, "600"))
+var _some: Tween
 
 func montar(retratos: Dictionary, icones: Dictionary, som: Som, codigo: String) -> void:
 	_retratos = retratos
@@ -70,6 +73,10 @@ func montar(retratos: Dictionary, icones: Dictionary, som: Som, codigo: String) 
 		_medidores[m[0]] = [barra, numero, Color(m[3])]
 	_canto(corpo, PRESET_BOTTOM_RIGHT)
 
+	_canto(_painel(_hora, Vector2(14, 5)), PRESET_CENTER_TOP, Vector2(0, 16))
+	_aviso.modulate.a = 0
+	_aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_canto(_aviso, PRESET_CENTER_TOP, Vector2(0, 66))
 	_canto(_dicas, PRESET_CENTER_BOTTOM, Vector2(0, 124))
 	_tarefa_nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tarefa.add_child(_tarefa_nome)
@@ -123,8 +130,22 @@ func _topo(codigo: String) -> void:
 	volume.size_flags_vertical = SIZE_SHRINK_CENTER
 	volume.value_changed.connect(func(v: float) -> void: _som.ajustar(v / 100))
 	h.add_child(volume)
-	h.add_child(_botao("Sair", sair.emit))
+	h.add_child(_botao("Salvar e sair" if Rede.dono() else "Sair", sair.emit))
 	_canto(_painel(h, Vector2(12, 7)), PRESET_TOP_LEFT)
+
+func relogio(minutos: int, chuva: int) -> void:
+	if _mudou("relogio", [minutos, chuva > 0]):
+		var h := minutos % 1440
+		_hora.text = "Dia %d · %02d:%02d%s" % [Regras.dia(minutos), h / 60, h % 60, " · Chuva" if chuva else ""]
+
+## Frase curta no alto da tela, que some sozinha.
+func avisar(t: String) -> void:
+	_aviso.text = t
+	if _some:
+		_some.kill()
+	_aviso.modulate.a = 1
+	_some = create_tween()
+	_some.tween_property(_aviso, "modulate:a", 0.0, 1.0).set_delay(4.5)
 
 func _montar_morte() -> void:
 	_morte.add_theme_stylebox_override("panel", Estilo.caixa(Color(0.055, 0.07, 0.07, 0.78), Color.TRANSPARENT, Vector2(24, 24), 0))
@@ -232,6 +253,11 @@ func corpo(j: Estado.Jogador) -> void:
 	if j.agua < baixo: e.append("Com sede" if j.agua else "Morrendo de sede")
 	if j.doente: e.append("Doente")
 	if j.curando: e.append("Melhorando")
+	if j.luz:
+		var melhor := 0
+		for i: Estado.Item in j.itens.values():
+			melhor = maxi(melhor, i.usos if i.tipo == "lanterna" else 0)
+		e.append("Lanterna %d%%" % melhor)
 	if j.itens.has(j.mao):
 		var i: Estado.Item = j.itens[j.mao]
 		e.append("%s %d%%" % [Itens.ITENS[i.tipo].nome, roundi(100.0 * i.usos / Itens.usos(i.tipo))])

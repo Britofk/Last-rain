@@ -11,10 +11,11 @@ var _telas := CanvasLayer.new()
 var _menu: Menu
 var _hud: Hud
 var _partida: Partida
+var _tempo: Tempo
 
 func _ready() -> void:
 	if "--servidor" in OS.get_cmdline_user_args():
-		var erro := Rede.criar()
+		var erro := Rede.criar(Regras.PORTA_PADRAO, "servidor", "Servidor")
 		print(erro if erro else "Mundo aberto na porta %d (UDP). Código: %s" % [Regras.PORTA_PADRAO, Rede.codigo])
 		if erro:
 			get_tree().quit(1)
@@ -32,6 +33,9 @@ func _ready() -> void:
 	_cenario = Cenario.new()
 	_cenario.montar(Mapa.carregar(), Geo.ler_modelos("objetos"), Palco.PARA_SOL, Palco.PARA_CAMERA)
 	add_child(_cenario)
+	_tempo = Tempo.new(_palco)
+	add_child(_tempo)
+	_tempo.limpar()
 	_som = Som.new()
 	add_child(_som)
 	_entrada = Entrada.new()
@@ -41,20 +45,31 @@ func _ready() -> void:
 	_entrada.mudo.connect(func() -> void: _hud.alternar_som())
 	Rede.entrou.connect(_jogar)
 	Rede.soube.connect(_soube)
-	Rede.recusou.connect(func(motivo: String) -> void: _menu.avisar(motivo))
+	Rede.recusou.connect(func(motivo: String) -> void:
+		if Rede.dono(): # abriu um mundo guardado, mas o personagem escolhido não serve
+			Rede.fechar()
+		_menu.avisar(motivo))
+	Rede.salvou.connect(func(certo: bool) -> void:
+		if _hud and is_instance_valid(_hud):
+			_hud.avisar("Mundo salvo" if certo else "Não consegui salvar o mundo. Confira o espaço no disco."))
 	Rede.terminou.connect(_voltar)
 	Rede.conexao_caiu.connect(func() -> void: _hud.sem_conexao(true))
 	Rede.conexao_voltou.connect(func() -> void: _hud.sem_conexao(false))
 	_menu = Menu.new()
 	_menu.montar(_fotos.retratos)
-	_menu.criar.connect(_criar)
+	_menu.criar.connect(func(nome: String, personagem: String) -> void: _criar("", nome, personagem))
 	_menu.entrar.connect(func(codigo: String, nome: String, personagem: String) -> void: Rede.ligar(codigo, Rede.entrar.bind(nome, personagem)))
-	_menu.conferir.connect(func(codigo: String) -> void: Rede.ligar(codigo, Rede.consultar))
+	_menu.conferir.connect(func(codigo: String) -> void: Rede.ligar(codigo, Rede.consultar.bind(_menu.nome())))
+	_menu.continuar.connect(_criar)
+	_menu.apagar.connect(func(arquivo: String) -> void:
+		Salvos.apagar(arquivo)
+		_menu.mundos(Salvos.listar()))
 	_telas.add_child(_menu)
+	_menu.mundos(Salvos.listar())
 	espera.queue_free()
 
-func _criar(nome: String, personagem: String) -> void:
-	var erro := Rede.criar()
+func _criar(arquivo: String, nome: String, personagem: String) -> void:
+	var erro := Rede.criar(Regras.PORTA_PADRAO, arquivo, "Mundo de " + nome.strip_edges())
 	if erro:
 		_menu.avisar(erro)
 	else:
@@ -85,6 +100,7 @@ func _jogar() -> void:
 	_partida.entrada = _entrada
 	_partida.som = _som
 	_partida.hud = _hud
+	_partida.tempo = _tempo
 	add_child(_partida)
 
 func _voltar(motivo: String) -> void:
@@ -95,10 +111,11 @@ func _voltar(motivo: String) -> void:
 	_partida = null
 	_entrada.ligada = false
 	_palco.soltar()
-	for bloco: int in _cenario.esquadrias.pecas:
-		_cenario.mudar_objeto(bloco, 0)
-	_som.fundo("mata", 0)
-	_som.fundo("agua", 0)
+	_cenario.limpar()
+	_tempo.limpar()
+	for fundo: String in ["mata", "agua", "chuva", "grilos"]:
+		_som.fundo(fundo, 0)
+	_menu.mundos(Salvos.listar())
 	_menu.show()
 	_menu.ocupados([])
 	_menu.avisar(motivo)

@@ -1,46 +1,22 @@
-extends RefCounted
-var t: Object
-const R := preload("res://testes/regras.gd")
-var w: Mundo
-
-func novo(personagens: Array) -> Array:
-	w = Mundo.new()
-	w.enxame.mentes.clear()
-	w.estado.ocos.clear()
-	return personagens.map(func(p: String) -> Estado.Jogador: return w.estado.jogadores[w.entrar(p, p)])
-
-func rodar(segundos: float) -> void:
-	for i in roundi(segundos * Regras.TPS):
-		w.passo()
-
-func dar(j: Estado.Jogador, id: String, tipo: String, usos := -1) -> void:
-	j.itens[id] = Estado.novo_item(tipo, usos)
-
-func tipos(d: Dictionary) -> Array:
-	var l := d.values().map(func(i: Estado.Item) -> String: return i.tipo)
-	l.sort()
-	return l
-
-func movel(cond: Callable) -> Itens.Recipiente:
-	for r in Itens.recipientes(w.mapa):
-		if cond.call(r) and R.diante(w.mapa, r) != Vector2.INF:
-			return r
-	return null
-
-func levar(j: Estado.Jogador, r: Itens.Recipiente) -> void:
-	var p := R.diante(w.mapa, r)
-	j.x = p.x
-	j.z = p.y
+extends "res://testes/ajuda.gd"
 
 func teste_entrada() -> void:
 	novo(["jade"])
-	t.ok(w.entrar("B", "jade").contains("já está em uso") and w.entrar("B", "ninguem").contains("Escolha") and w.entrar("B", null).begins_with("!"))
+	t.ok(w.entrar("B", "jade").contains("já é de outra pessoa") and w.entrar("B", "ninguem").contains("Escolha") and w.entrar("B", null).begins_with("!"))
 	for p in ["tonho", "dandara", "caio"]:
 		t.ok(not w.entrar(p, p).begins_with("!"))
 	t.ok(w.entrar("E", "jade").begins_with("!"))
 	w.sair("2")
-	t.ok(not w.entrar("  <b>Zé[/b]\n ", "tonho").begins_with("!"))
-	t.igual(w.estado.jogadores["5"].nome, "bZé/b")
+	t.ok(w.entrar("  <b>Zé[/b]\n ", "tonho").begins_with("!"), "o personagem de quem saiu fica guardado")
+	t.igual(w.ocupados("tonho").size(), 3)
+	t.ok(w.entrar("jade", "tonho").contains("esse nome"))
+	var id := w.entrar(" Tonho ", "jade")
+	t.igual(w.estado.jogadores[id].personagem, "tonho", "volta com o que é dele")
+	w._ferir("1", 999)
+	rodar(5)
+	w.sair("1")
+	novo(["caio"])
+	t.igual(w.estado.jogadores[w.entrar("  <b>Zé[/b]\n ", "tonho")].nome, "bZé/b")
 
 func teste_queda_e_volta() -> void:
 	var j: Estado.Jogador = novo(["caio", "jade"])[0]
@@ -52,7 +28,10 @@ func teste_queda_e_volta() -> void:
 	t.ok(w.estado.jogadores.has("1"))
 	w.caiu("1")
 	rodar(61)
-	t.ok(not w.estado.jogadores.has("1") and w.estado.chao.size() == 4)
+	t.ok(not w.estado.jogadores.has("1") and w.estado.chao.is_empty() and w.ausentes.has("caio"))
+	w.caiu("2")
+	t.igual(w.entrar("jade", "tonho"), "2", "fechou e abriu o jogo dentro do minuto")
+	t.ok(w.estado.jogadores["2"].conectado)
 
 func teste_corre_cansa_e_para_sem_comando() -> void:
 	var j: Estado.Jogador = novo(["caio"])[0]
@@ -289,7 +268,7 @@ func teste_pedidos_invalidos() -> void:
 	var n := j.itens.size()
 	for p: String in Mundo.PEDIDOS + ["_init", "passo", ""]:
 		for d: Variant in [null, 3, "x", [], {}, { bloco = "x" }, { bloco = 1e30, item = 3 }, { item = {} }, { bloco = [], item = [] }, { receita = 1 }, { direcao = NAN, personagem = 4 }]:
-			if p in ["pegar", "largar", "usar", "fabricar", "vasculhar", "renascer", "mover", "atacar", "_init", "passo", ""]:
+			if p in ["pegar", "largar", "usar", "fabricar", "vasculhar", "renascer", "mover", "atacar", "pregar", "despregar", "_init", "passo", ""]:
 				w.receber("1", p, d)
 				w.receber("99", p, d)
 	rodar(1)

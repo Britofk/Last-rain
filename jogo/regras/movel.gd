@@ -12,6 +12,8 @@ var z: int
 var tipo: String
 ## A parede corre no eixo x?
 var em_x: bool
+## Tábuas pregadas, de 0 a Regras.TABUAS.maximo.
+var tabuas := 0
 
 static func listar(m: Mapa) -> Array[Movel]:
 	var l: Array[Movel] = []
@@ -32,8 +34,9 @@ static func listar(m: Mapa) -> Array[Movel]:
 func centro() -> Vector2:
 	return Vector2(x + 0.5, z + 0.5)
 
-## Ajusta passagem e visão do bloco conforme o estado.
-func aplicar(t: Mapa, estado: int) -> void:
+## Ajusta passagem e visão do bloco conforme o estado e as tábuas.
+func aplicar(t: Mapa, estado: int, com_tabuas := 0) -> void:
+	tabuas = com_tabuas
 	if tipo == "porta":
 		t.solido[bloco] = 1 if estado == Regras.PORTA.fechada else 0
 		t.opaco[bloco] = t.solido[bloco]
@@ -42,6 +45,15 @@ func aplicar(t: Mapa, estado: int) -> void:
 		t.solido[bloco] = 1
 		t.opaco[bloco] = 2
 		t.pulavel[bloco] = 0 if estado == Regras.JANELA.fechada else 1
+	if tabuas:
+		t.solido[bloco] = 1
+		t.pulavel[bloco] = 0
+		if tabuas >= Regras.TABUAS.tapa:
+			t.opaco[bloco] = 1
+
+## Dá para pregar mais uma tábua?
+func aceita_tabua(estado: int) -> bool:
+	return tabuas < Regras.TABUAS.maximo and estado != Regras.PORTA.aberta
 
 ## Lugar para onde vai quem está no vão quando a porta fecha: o lado em que já está ou, bem no meio, o lado para onde olha.
 ## Vector2.INF se não está no vão.

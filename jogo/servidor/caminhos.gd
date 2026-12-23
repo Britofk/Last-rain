@@ -9,6 +9,9 @@ const GUARDADOS := 24
 ## Peso de passar por cima de uma cerca e de arrombar uma porta: só vale quando a volta é longa.
 const PESO_CERCA := 7
 const PESO_FECHADO := 12
+## Cada tábua pesa a mais: o bando procura a entrada mais fraca.
+const PESO_TABUA := 4
+const PESO_MAXIMO := PESO_FECHADO + PESO_TABUA * 4
 
 class Rumo:
 	var x: float
@@ -39,7 +42,7 @@ func _calcular_custos() -> void:
 	for z in _t.fundo:
 		for x in _t.largura:
 			var i := z * _t.largura + x
-			_custos[(z + 1) * l + x + 1] = 1 if not _t.solido[i] else PESO_CERCA if _t.pulavel[i] else PESO_FECHADO if _quebraveis.has(i) else 0
+			_custos[(z + 1) * l + x + 1] = 1 if not _t.solido[i] else PESO_CERCA if _t.pulavel[i] else PESO_FECHADO + PESO_TABUA * _quebraveis[i].tabuas if _quebraveis.has(i) else 0
 
 func _custo(x: int, z: int) -> int:
 	return 0 if x < 0 or z < 0 or x >= _t.largura or z >= _t.fundo else _custos[(z + 1) * (_t.largura + 2) + x + 1]
@@ -80,7 +83,7 @@ func _campo(fim: Vector2i) -> PackedInt32Array:
 	d.resize(_custos.size())
 	d.fill(LONGE)
 	var filas: Array[PackedInt32Array] = []
-	filas.resize(ALCANCE + PESO_FECHADO + 1)
+	filas.resize(ALCANCE + PESO_MAXIMO + 1)
 	d[chave] = 0
 	filas[0].append(chave)
 	var vizinhos: Array[int] = [1, -1, l, -l]

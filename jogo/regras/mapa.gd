@@ -21,6 +21,8 @@ var pulavel := PackedByteArray()
 var opaco := PackedByteArray()
 var fina := PackedByteArray()
 var moita := PackedByteArray()
+## Baús e fogueiras feitos pelos jogadores: bloco -> tipo.
+var construidos := {}
 
 static func carregar(caminho := "res://mapas/teste.tmj") -> Mapa:
 	var tiled: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(caminho))
@@ -87,10 +89,20 @@ func terreno() -> Mapa:
 		o.aplicar(t, 0)
 	return t
 
+func construir(bloco: int, o_que: String) -> void:
+	construidos[bloco] = o_que
+	solido[bloco] = 1
+
+func demolir(bloco: int) -> void:
+	if construidos.erase(bloco):
+		solido[bloco] = 0
+
 ## Tipo da peça de uma camada, ou "" fora do mapa.
 func tipo(camada: String, x: int, z: int) -> String:
 	if x < 0 or z < 0 or x >= largura or z >= fundo:
 		return ""
+	if camada == "moveis" and construidos.has(z * largura + x):
+		return construidos[z * largura + x]
 	var id: int = camadas[camada][z * largura + x]
 	return pecas[id].tipo if id else ""
 

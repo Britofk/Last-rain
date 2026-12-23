@@ -333,7 +333,7 @@ const SONS = {
   vidro: ["glass_breaking.wav", ...kenney("impactGlass_heavy", 3)], cacos: kenney("impactGlass_light"),
   porta_abre: ["doorOpen_1.ogg", "doorOpen_2.ogg"], porta_fecha: ["doorClose_1.ogg", "doorClose_2.ogg", "doorClose_4.ogg"], janela: ["creak1.ogg", "creak2.ogg"], batida: kenney("impactWood_heavy"), arromba: [...kenney("impactPlank_medium", 3), ...sfx("wood_01")],
   abre_movel: ["cloth-heavy.wav", "cloth.wav"], pega: ["cloth.wav"], garrafa: ["bottle.wav"], come: ["crunch_a.ogg", "crunch_b.ogg"], quebra_arma: ["impactPlank_medium_001.ogg", "impactPlank_medium_002.ogg"],
-  mata: ["Forest_Ambience.mp3"], agua: sfx("loop_water_02"),
+  mata: ["Forest_Ambience.mp3"], agua: sfx("loop_water_02"), chuva: ["chuva_ylmir_2.ogg"], grilos: ["crickets_1.mp3"], trovao: sfx("thunder_01"), martelo: kenney("impactPlank_medium"), lanterna: sfx("switch_01", "switch_02"),
 };
 /** Escolhidos pelo usuário entre cinco opções de cada. */
 const op = (n, ...q) => q.map((i) => `escolhidos/${n.replace("#", i)}`);
@@ -348,7 +348,7 @@ async function sons() {
   await Promise.all(Object.entries(SONS).flatMap(([nome, arquivos]) => {
     lista[nome] = arquivos.length;
     return arquivos.map(async (arq, i) => {
-      const entrada = ["-i", de(`sons/${arq}`)], fundo = nome === "mata" || nome === "agua", corta = fundo ? "" : `silenceremove=start_periods=1:start_threshold=${nome in ESCOLHIDOS ? -30 : -45}dB,`;
+      const entrada = ["-i", de(`sons/${arq}`)], fundo = ["mata", "agua", "chuva", "grilos"].includes(nome), corta = fundo ? "" : `silenceremove=start_periods=1:start_threshold=${nome in ESCOLHIDOS ? -30 : -45}dB,`;
       const { stderr } = await executar("ffmpeg", ["-hide_banner", ...entrada, "-af", "volumedetect", "-f", "null", "-"]);
       const [media, pico] = ["mean", "max"].map((k) => Number(stderr.match(new RegExp(`${k}_volume: (\\S+)`))[1]));
       // Todos os arquivos saem no mesmo nível, com folga de 6 dB no pico. Quanto cada um toca no jogo está em NIVEL (client/src/som.ts).

@@ -23,6 +23,8 @@ class Presa:
 	var visivel := 1.0
 	## Esquivando: a mordida passa no vazio.
 	var livre := false
+	## Com luz acesa ou embaixo de uma: a noite não esconde.
+	var iluminada := false
 
 class Mente:
 	var id: String
@@ -63,6 +65,12 @@ var morder: Callable ## (jogador, dano)
 var bater: Callable ## (bloco, dano)
 var morreu: Callable ## (id, x, z)
 var sorte: Callable = randf
+# Efeito da noite e da chuva, ajustado pelo mundo.
+var velocidade := 1.0
+var visao := 1.0
+var ouvidos := 1.0
+## Chance de um Oco à toa ir na direção de outro.
+var bando := 0.4
 
 var _mapa: Mapa
 var _caminhos: Caminhos
@@ -84,7 +92,7 @@ static func _dist(c: Estado.Oco, x: float, z: float) -> float:
 ## Barulho solto (vidro quebrando, porta batendo): quem ouve vai ver o que foi.
 func barulho(x: float, z: float, raio: float) -> void:
 	for m: Mente in mentes.values():
-		if m.corpo.vivo and m.alvo == "" and _dist(m.corpo, x, z) < raio * m.ouvidos:
+		if m.corpo.vivo and m.alvo == "" and _dist(m.corpo, x, z) < raio * m.ouvidos * ouvidos:
 			_avisar(m, x, z)
 
 ## Há algum Oco neste vão?
@@ -180,6 +188,55 @@ func golpear(x: float, z: float, direcao: float, g: Dictionary) -> int:
 				_reposicoes.append(_agora + REPOSICAO)
 	return atingidos
 
+## Horda: os Ocos mais próximos, e alguns novos, vão procurar em volta de (x, z).
+func horda(quantos: int, x: float, z: float, presas: Array[Presa]) -> int:
+	for i in quantos / 2:
+		if mentes.size() < Regras.HORDA.populacao:
+			_nascer(presas, false)
+	var fila := mentes.values().filter(func(m: Mente) -> bool: return m.corpo.vivo and m.alvo == "")
+	fila.sort_custom(func(a: Mente, b: Mente) -> bool: return _dist(a.corpo, x, z) < _dist(b.corpo, x, z))
+	fila = fila.slice(0, quantos)
+	for m: Mente in fila:
+		_avisar(m, x + sorte.call() * 6 - 3, z + sorte.call() * 6 - 3)
+		m.lembra_ate = _agora + 90 * TPS
+	if fila:
+		fila[0].corpo.gritos = (fila[0].corpo.gritos + 1) & 255
+	return fila.size()
+
+## Tudo o que não está no estado visível, em listas simples. Os prazos vão como tiques que faltam.
+func guardar() -> Dictionary:
+	var l := []
+	for m: Mente in mentes.values():
+		l.append({ id = m.id, vida = m.vida, repoe = m.repoe, olhos = m.olhos, ouvidos = m.ouvidos, some = m.some_em - _agora, destino = m.destino, lembra = m.lembra_ate - _agora,
+			lugar = Vector2(m.travessia.x1, m.travessia.z1) if m.travessia else Vector2(m.corpo.x, m.corpo.z) })
+	return { mentes = l, proximo = _proximo_id, reposicoes = _reposicoes.map(func(t: float) -> float: return t - _agora) }
+
+## "corpos": os Ocos do estado, já lidos.
+func restaurar(d: Dictionary, corpos: Dictionary) -> void:
+	mentes.clear()
+	_agora = 0
+	_proximo_id = d.proximo
+	_reposicoes.assign(d.reposicoes)
+	for f: Dictionary in d.mentes:
+		if not corpos.has(f.id):
+			continue
+		var m := Mente.new()
+		m.id = f.id
+		m.corpo = corpos[f.id]
+		m.def = Regras.OCOS[m.corpo.tipo]
+		m.corpo.x = f.lugar.x
+		m.corpo.z = f.lugar.y
+		m.corpo.acao = Regras.Acao.PARADO
+		m.vida = f.vida
+		m.repoe = f.repoe
+		m.olhos = f.olhos
+		m.ouvidos = f.ouvidos
+		m.some_em = f.some
+		m.destino = f.destino
+		m.lembra_ate = f.lembra
+		m.decide_em = sorte.call() * 5 * TPS
+		mentes[m.id] = m
+
 func _avisar(m: Mente, x: float, z: float) -> void:
 	m.destino = Vector2(x, z)
 	m.passeio = Vector2.INF
@@ -198,8 +255,8 @@ func _perceber(m: Mente, presas: Array[Presa]) -> void:
 		if d >= perto:
 			continue
 		var f := maxf(p.visivel, 0.7) if p.id == m.alvo and _agora - m.viu_em < ATENTO else p.visivel
-		var ve: bool = d < VISAO.alcance * m.olhos * f and (d < VISAO.colado * minf(1.0, f * 2) or Regras.entre_angulos(atan2(dx, dz), c.direcao) < VISAO.meia_abertura) and _mapa.visao_livre(c.x, c.z, p.x, p.z)
-		if ve or d < p.barulho * m.ouvidos:
+		var ve: bool = d < VISAO.alcance * m.olhos * f * (1.0 if p.iluminada else visao) and (d < VISAO.colado * minf(1.0, f * 2) or Regras.entre_angulos(atan2(dx, dz), c.direcao) < VISAO.meia_abertura) and _mapa.visao_livre(c.x, c.z, p.x, p.z)
+		if ve or d < p.barulho * m.ouvidos * ouvidos:
 			perto = d
 			achada = p
 			viu = ve
@@ -288,7 +345,7 @@ func _agir(m: Mente, presas: Array[Presa], dt: float) -> void:
 		return
 	# Quase metade das vezes anda na direção de outro Oco: com o tempo, formam bandos.
 	var par: Mente = null
-	if sorte.call() < 0.4:
+	if sorte.call() < bando:
 		for o: Mente in mentes.values():
 			if o != m and o.corpo.vivo and absf(_dist(o.corpo, c.x, c.z) - 7) < 5:
 				par = o
@@ -319,11 +376,11 @@ func _ir_para(m: Mente, destino: Vector2, vel: float, dt: float, acao: int) -> v
 	var d := Vector2(dx, dz).length()
 	if d < 0.01:
 		return
-	if obstaculo >= 0 and d < 0.72:
+	if obstaculo >= 0 and d < (0.72 if _mapa.fina[obstaculo] else 0.95):
 		_vencer(m, obstaculo, dx, dz)
 		return
 	m.hesita = 0.0
-	if Movimento.mover(_mapa, c, dx / d, dz / d, vel * dt):
+	if Movimento.mover(_mapa, c, dx / d, dz / d, vel * velocidade * dt):
 		c.acao = acao
 
 ## Diante de um obstáculo: passa por cima de cerca e janela aberta; bate no que está fechado.
@@ -376,7 +433,7 @@ func _empurrar(c: Estado.Oco, dx: float, dz: float) -> void:
 		c.z += dz
 
 ## Cria um Oco em alguma zona, longe dos jogadores.
-func _nascer(presas: Array[Presa]) -> bool:
+func _nascer(presas: Array[Presa], repoe := true) -> bool:
 	var zonas := _mapa.zonas.filter(func(o: Dictionary) -> bool: return o.tipo == "ocos" and o.quantidade > 0)
 	if zonas.is_empty():
 		return false
@@ -398,6 +455,6 @@ func _nascer(presas: Array[Presa]) -> bool:
 		var s: float = sorte.call()
 		var nome: String = o.nome.to_lower()
 		var agua := "açude" in nome or "rio" in nome or "represa" in nome
-		por(Regras.Oco.GRITADOR if s < 0.12 else Regras.Oco.ENCHARCADO if s < (0.7 if agua else 0.25) else Regras.Oco.COMUM, x, z, "", true)
+		por(Regras.Oco.GRITADOR if s < 0.12 else Regras.Oco.ENCHARCADO if s < (0.7 if agua else 0.25) else Regras.Oco.COMUM, x, z, "", repoe)
 		return true
 	return false

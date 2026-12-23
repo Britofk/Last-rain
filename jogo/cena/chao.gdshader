@@ -3,6 +3,8 @@ render_mode diffuse_lambert, specular_disabled;
 // Grama, terra, asfalto e pisos se misturam pelas máscaras tiradas do mapa.
 #include "res://jogo/cena/luz.gdshaderinc"
 
+global uniform float tempo;
+global uniform float molhado;
 uniform vec2 tamanho;
 uniform sampler2D mascara : filter_linear, repeat_disable; // terra, asfalto, assoalho, água
 uniform sampler2D pisos : filter_linear, repeat_disable; // calçada, ladrilho, varanda
@@ -21,6 +23,20 @@ uniform vec3 lama : source_color = vec3(0.302, 0.259, 0.196);
 /// Claridade média das texturas.
 const float MEDIA = 0.578;
 varying vec3 no_mundo;
+
+/// Anéis das gotas: cada quadrado do chão tem a sua, em horas diferentes.
+float gotas(vec2 p) {
+	float s = 0.0;
+	for (int i = 0; i < 2; i++) {
+		vec2 q = p * 2.3 + float(i) * 7.31, c = floor(q);
+		float a = fract(sin(dot(c, vec2(12.99, 78.23)) + float(i)) * 43758.5);
+		float t = fract(tempo * 1.3 + a), vez = floor(tempo * 1.3 + a);
+		vec2 onde = 0.3 + 0.4 * fract(sin(vec2(a, a + 0.37) * 91.7 + vez * 3.1) * 437.5);
+		float d = length(fract(q) - onde);
+		s += (1.0 - smoothstep(0.0, 0.05, abs(d - t * 0.26))) * (1.0 - t);
+	}
+	return s;
+}
 
 void vertex() {
 	no_mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -50,6 +66,11 @@ void fragment() {
 	vec3 azulejo = mix(vec3(0.66, 0.68, 0.65), vec3(0.26, 0.34, 0.35), mod(floor(az.x) + floor(az.y), 2.0)) * (0.97 + n * 0.05);
 	azulejo *= 1.0 - 0.3 * smoothstep(0.47, 0.49, max(rejunte.x, rejunte.y));
 	cor = mix(cor, azulejo, step(0.02, w2.g));
+	// Chuva: o chão de fora escurece e recebe os pingos.
+	float fora = molhado * (1.0 - max(max(step(0.02, w.b), step(0.5, w2.b)), step(0.02, w2.g)));
+	float duro = max(smoothstep(0.4, 0.5, beira), smoothstep(0.46, 0.54, w2.r));
+	cor *= 1.0 - fora * mix(0.22, 0.38, duro);
+	cor += vec3(0.55, 0.6, 0.62) * gotas(p) * fora * mix(0.05, 0.2, duro);
 	ALBEDO = cor;
 	ROUGHNESS = 1.0;
 	EMISSION = luz_do_ceu(cor, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);

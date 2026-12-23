@@ -1,8 +1,11 @@
 // Luz e cor comuns a todos os materiais do jogo.
 
+/// Cor e força da luz do céu neste momento: 1 ao meio-dia (ver tempo.gd).
+global uniform vec3 ceu_agora;
+
 /// Claridade do céu e reflexo do chão, somados à luz do sol. "n" no mundo.
 vec3 luz_do_ceu(vec3 cor, vec3 n) {
-	return cor * mix(vec3(0.153, 0.144, 0.107), vec3(0.565, 0.651, 0.672), 0.5 * n.y + 0.5) * 0.796;
+	return cor * mix(vec3(0.153, 0.144, 0.107), vec3(0.565, 0.651, 0.672), 0.5 * n.y + 0.5) * 0.796 * ceu_agora;
 }
 
 /// Tabuleiro fino e irregular: esconde pontos sem precisar de transparência.

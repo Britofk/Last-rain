@@ -151,7 +151,7 @@ func teste_catalogo() -> void:
 	for s: Dictionary in Itens.SAQUE.values():
 		usados.append_array(s.itens.keys())
 	for r: Dictionary in Itens.RECEITAS:
-		usados.append(r.faz)
+		usados.append(r.get("faz", "madeira"))
 		usados.append_array(r.usa.keys())
 	for l: Array in Itens.COMECO.values():
 		usados.append_array(l)

@@ -28,6 +28,13 @@ Usamos as **regras** como referência. Nomes, mapa, arte, sons e textos são nos
 | Água contaminada, ferver | Torneira adoece; fogão ou fogueira purifica. |
 | Fabricação | Curativo, lança, taco com serra. |
 | Zumbis têm itens, e o morto carrega os seus | Caem no chão quando o Oco cai de vez. |
+| Tábuas em portas e janelas | Até 4, com martelo, madeira e pregos. Os Ocos batem nelas primeiro. |
+| Construção | Baú e fogueira. |
+| Dia e noite | 40 minutos por dia. No escuro eles veem menos e ouvem mais; a luz denuncia. |
+| Lanterna e pilhas | A bateria dura 15 minutos acesa. |
+| Chuva | Abafa os sons. Aqui, também deixa os Ocos 40% mais rápidos e em bando. |
+| A energia é cortada | No fim do dia 3 os postes e abajures se apagam. |
+| O mundo e o personagem continuam salvos | A cada minuto e ao sair. |
 
 ## Ainda não está no jogo
 
@@ -37,8 +44,8 @@ Usamos as **regras** como referência. Nomes, mapa, arte, sons e textos são nos
 | Comida que estraga, saque que reaparece, peso atrasando o passo | A decidir |
 | Sono, frio, humor | Etapa de sobrevivência |
 | Ferimento por parte do corpo, infecção pela mordida | Etapa de sobrevivência |
-| Tábuas em portas e janelas, construção | Etapa de construção |
-| Dia e noite, chuva, energia e água cortadas | Etapa de mundo |
+| Paredes, móveis e cercas construídos | A decidir |
+| Água cortada, coleta de chuva | A decidir |
 | Carros dirigíveis, alarmes | Etapa de veículos |
 | Profissões, habilidades, leitura | Etapa de progressão |
 | Horda que migra, helicóptero | Etapa de mundo |

@@ -12,9 +12,13 @@ signal conexao_caiu
 signal conexao_voltou
 ## O mundo acabou para este jogador.
 signal terminou(motivo: String)
+## Só para quem abriu o mundo.
+signal salvou(certo: bool)
 
 ## Muda quando servidor e jogador deixam de se entender.
-const VERSAO := 1
+const VERSAO := 2
+## Segundos entre um salvamento e outro.
+const SALVAR_A_CADA := 60.0
 const LETRAS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const TAMANHO_CODIGO := 7
 const ESPERA := 6.0
@@ -33,6 +37,11 @@ var _donos := {} ## conexão -> jogador
 var _chaves := {} ## chave secreta -> jogador
 var _retrato := {}
 var _pedidos := {} ## conexão -> pedidos neste segundo
+
+## Arquivo do mundo aberto e o nome que aparece na lista.
+var _arquivo := ""
+var _nome_do_mundo := ""
+var _salvar_em := 0.0
 
 # Só em quem entra.
 var _chave := ""
@@ -101,18 +110,40 @@ static func meu_endereco() -> String:
 
 # ---------- abrir e entrar ----------
 
-## Abre um mundo neste computador. Devolve vazio, ou o motivo de não abrir.
-func criar(porta := Regras.PORTA_PADRAO) -> String:
+## Abre um mundo neste computador: um novo ou, com "arquivo", um guardado. Devolve vazio, ou o motivo de não abrir.
+func criar(porta := Regras.PORTA_PADRAO, arquivo := "", nome := "Mundo") -> String:
 	fechar()
+	var guardado := Salvos.ler(arquivo) if arquivo else {}
+	if arquivo and guardado.is_empty() and Salvos.existe(arquivo):
+		return "Não consegui abrir esse mundo: o arquivo está estragado ou é de outra versão do jogo."
 	var p := ENetMultiplayerPeer.new()
 	if p.create_server(porta, 16) != OK:
 		return "Já existe um mundo aberto neste computador."
 	p.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
 	multiplayer.multiplayer_peer = p
 	_mundo = Mundo.new()
+	if guardado:
+		_mundo.restaurar(guardado.mundo)
+	_arquivo = arquivo if arquivo else Salvos.novo_nome()
+	_nome_do_mundo = guardado.get("nome", nome)
+	_salvar_em = agora() + SALVAR_A_CADA
 	_retrato = _mundo.estado.retrato()
 	codigo = codigo_de(meu_endereco())
 	return ""
+
+## Este jogador abriu o mundo?
+func dono() -> bool:
+	return _mundo != null
+
+func salvar() -> bool:
+	if not _mundo or not _mundo.habitado:
+		return false
+	var certo := Salvos.gravar(_arquivo, { nome = _nome_do_mundo, salvo_em = Time.get_unix_time_from_system(), mundo = _mundo.guardar() })
+	_salvar_em = agora() + SALVAR_A_CADA
+	if not certo:
+		push_warning("O mundo não foi salvo em " + ProjectSettings.globalize_path(Salvos.pasta))
+	salvou.emit(certo)
+	return certo
 
 ## Liga-se a um mundo, por código ou endereço, e então chama "depois".
 func ligar(texto: String, depois: Callable, porta := Regras.PORTA_PADRAO) -> void:
@@ -140,8 +171,8 @@ func _tentar() -> void:
 	_prazo = agora() + ESPERA
 
 ## Pergunta quem está no mundo, para o menu.
-func consultar() -> void:
-	_consulta.rpc_id(1, VERSAO)
+func consultar(nome: String) -> void:
+	_consulta.rpc_id(1, VERSAO, nome)
 
 func entrar(nome: String, personagem: String) -> void:
 	_quer_entrar.rpc_id(1, VERSAO, _chave, nome, personagem)
@@ -152,6 +183,7 @@ func sair() -> void:
 		fechar()
 		return
 	if _mundo:
+		salvar()
 		_fim.rpc()
 	else:
 		_quer_sair.rpc_id(1)
@@ -219,14 +251,14 @@ func _process(_dt: float) -> void:
 # ---------- do jogador para o servidor ----------
 
 @rpc("any_peer", "call_remote", "reliable")
-func _consulta(versao: Variant) -> void:
+func _consulta(versao: Variant, nome: Variant) -> void:
 	if not _mundo:
 		return
 	var quem := multiplayer.get_remote_sender_id()
 	if versao != VERSAO:
 		_recusa.rpc_id(quem, "Vocês estão com versões diferentes do jogo.")
 	else:
-		_resposta.rpc_id(quem, _mundo.ocupados(), _mundo.estado.jogadores.size())
+		_resposta.rpc_id(quem, _mundo.ocupados(Mundo.dono_de(nome)), _mundo.estado.jogadores.size())
 
 @rpc("any_peer", "call_local", "reliable")
 func _quer_entrar(versao: Variant, chave: Variant, nome: Variant, personagem: Variant) -> void:
@@ -297,6 +329,8 @@ func _physics_process(_dt: float) -> void:
 	_mundo.passo()
 	if _mundo.estado.tick % Regras.TPS == 0:
 		_pedidos.clear()
+	if agora() > _salvar_em and not _mundo.alguem_caindo():
+		salvar()
 	_retrato_ate_agora()
 
 func _conexao(quem: int) -> ENetPacketPeer:

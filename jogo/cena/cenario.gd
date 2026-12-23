@@ -22,6 +22,9 @@ var _chao: Chao
 var _pecas: Dictionary
 var _plantas: Dictionary
 var _chunks := {}
+var _construidos := {}
+## Luzes do pedaço em montagem.
+var _lote_luzes: Array[Node3D] = []
 ## Tapetes, quadros e outros objetos soltos do mapa, por bloco.
 var _enfeites := {}
 ## Lotes do pedaço em montagem: tipo -> lista de [Transform3D, Color].
@@ -45,18 +48,47 @@ func montar(m: Mapa, objetos: Dictionary[String, ArrayMesh], para_sol: Vector3, 
 	if agua:
 		add_child(agua)
 
-func mudar_objeto(bloco: int, estado: int) -> void:
+## Baú ou fogueira feito por alguém; "" tira.
+func mudar_construcao(bloco: int, tipo: String) -> void:
+	if _construidos.has(bloco):
+		_construidos[bloco].queue_free()
+		_construidos.erase(bloco)
+		terreno.demolir(bloco)
+	if not tipo:
+		return
+	terreno.construir(bloco, tipo)
+	var no := Node3D.new()
+	no.position = Vector3(bloco % mapa.largura + 0.5, 0, bloco / mapa.largura + 0.5)
+	for p: Pecas.Parte in _pecas[tipo]:
+		var m := MeshInstance3D.new()
+		m.mesh = p.malha
+		m.material_override = p.material
+		no.add_child(m)
+	if tipo == "fogueira":
+		no.add_child(Tempo.fogo(Vector3.ZERO))
+	add_child(no)
+	_construidos[bloco] = no
+
+## Tudo como no começo, para o próximo mundo.
+func limpar() -> void:
+	for bloco: int in esquadrias.pecas:
+		mudar_objeto(bloco, 0)
+	for bloco: int in _construidos.keys():
+		mudar_construcao(bloco, "")
+
+func mudar_objeto(bloco: int, estado: int, tabuas := 0) -> void:
 	var o := esquadrias.obter(bloco)
 	if o:
-		o.aplicar(terreno, estado)
+		o.aplicar(terreno, estado, tabuas)
 		esquadrias.mudar(bloco, estado)
+		esquadrias.pregar(bloco, tabuas)
 
 ## Nome do chão num ponto, para o som dos passos.
 func solo(x: float, z: float) -> String:
 	return "moita" if mapa.na_moita(x, z) else mapa.tipo("chao", floori(x), floori(z))
 
-## Mantém só os pedaços em volta do centro da tela e atualiza telhados e recortes pelo jogador.
-func atualizar(jogador: Vector2, centro: Vector2) -> void:
+## Mantém só os pedaços em volta do centro da tela e atualiza telhados e recortes pelo jogador. Devolve se ele está dentro de uma casa.
+func atualizar(jogador: Vector2, centro: Vector2) -> bool:
 	var c := Vector2i((centro / TC).floor())
 	for k: Vector2i in _chunks.keys():
 		if maxi(absi(k.x - c.x), absi(k.y - c.y)) > ALCANCE + 1:
@@ -72,6 +104,7 @@ func atualizar(jogador: Vector2, centro: Vector2) -> void:
 	RenderingServer.global_shader_parameter_set("dentro", 1.0 if casa else 0.0)
 	if casa:
 		RenderingServer.global_shader_parameter_set("interior", Vector4(casa.x, casa.z, casa.x + casa.largura, casa.z + casa.fundo))
+	return not casa.is_empty()
 
 ## Sorteio fixo por bloco: todos os jogadores veem o mesmo cenário.
 static func _acaso(x: int, z: int, s := 0) -> float:
@@ -94,11 +127,14 @@ func _plantar(tipo: String, x: int, z: int, escala: float, s: int, tom := "#d8dc
 func _pedaco(a: int, b: int) -> Node3D:
 	_lote_pecas = {}
 	_lote_plantas = {}
+	_lote_luzes = []
 	for z in range(b * TC, mini((b + 1) * TC, mapa.fundo)):
 		for x in range(a * TC, mini((a + 1) * TC, mapa.largura)):
 			_bloco(x, z)
 	var no := Node3D.new()
 	no.add_child(_chao.pedaco(a * TC, b * TC, TC))
+	for l in _lote_luzes:
+		no.add_child(l)
 	for par: Array in [[_lote_pecas, _pecas], [_lote_plantas, _plantas]]:
 		for tipo: String in par[0]:
 			var itens: Array = par[0][tipo]
@@ -210,3 +246,11 @@ func _mobiliar(tipo: String, x: int, z: int) -> void:
 				pz += v[1] * recua
 				break
 	_por(tipo, px, pz, giro)
+	if not tipo in ["poste", "abajur", "fogueira"]:
+		return
+	var b: AABB = _pecas[tipo][0].malha.get_aabb()
+	var braco := b.end.z if b.end.z > -b.position.z else b.position.z
+	match tipo:
+		"poste": _lote_luzes.append(Tempo.lampada(Vector3(px, b.end.y - 0.3, pz) + Basis(Vector3.UP, giro) * Vector3(0, 0, braco), 8.5, 2.4, Color("#ffd9a0")))
+		"abajur": _lote_luzes.append(Tempo.lampada(Vector3(px, b.end.y + 0.12, pz), 5.5, 1.7, Color("#ffcf8f"), "lampada", true))
+		"fogueira": _lote_luzes.append(Tempo.fogo(Vector3(px, 0, pz)))

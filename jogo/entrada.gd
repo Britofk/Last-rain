@@ -13,6 +13,9 @@ signal mudo
 signal mochila
 signal fechar
 signal trocar_arma
+signal lanterna
+signal pregar
+signal despregar
 
 ## Dois toques no espaço dentro deste tempo, em segundos, viram esquiva.
 const DOIS_TOQUES := 0.32
@@ -64,6 +67,9 @@ func _input(e: InputEvent) -> void:
 		KEY_TAB, KEY_I: mochila.emit()
 		KEY_ESCAPE: fechar.emit()
 		KEY_R: trocar_arma.emit()
+		KEY_L: lanterna.emit()
+		KEY_B: pregar.emit()
+		KEY_X: despregar.emit()
 		KEY_C: agachado = not agachado
 		KEY_SHIFT: agachado = false
 		KEY_EQUAL, KEY_KP_ADD: zoom.emit(-1)

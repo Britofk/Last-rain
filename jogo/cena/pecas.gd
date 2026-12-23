@@ -34,8 +34,23 @@ static func montar(o: Dictionary[String, ArrayMesh]) -> Dictionary:
 	for x: float in [0.17, 0.38]: # estacas com a ponta aparada
 		trilho.caixa(x, 0.05, 0.035, 0.13, 0.66, 0.035, BRANCA).bloco(0.092, 0.092, 0.034, x, 0.71, 0.035, BRANCA, Basis(Vector3.BACK, PI / 4))
 	r.trilho = [Parte.nova(trilho.malha(), tabua)]
+	r.bau = [Parte.nova(bau().malha(), tabua)]
 	r.faixa = [Parte.nova(Geo.new().caixa(0, 0, 0, 1, 0.012, 0.16, Color("#b7a768")).malha(), cor, false)]
 	return r
+
+## Baú de tábuas com cantoneiras de metal.
+static func bau() -> Geo:
+	var g := Geo.new()
+	var clara := Color("#b98a58")
+	var escura := Color("#8f6840")
+	var ferro := Color("#565b5e")
+	g.caixa(0, 0.04, 0, 0.86, 0.4, 0.56, escura)
+	for i in 3:
+		g.caixa(0, 0.07 + i * 0.125, 0, 0.88, 0.105, 0.58, clara)
+	g.caixa(0, 0.44, 0, 0.92, 0.09, 0.62, clara).caixa(0, 0.53, 0, 0.86, 0.05, 0.5, clara)
+	for x: float in [-0.34, 0.34]:
+		g.caixa(x, 0.03, 0, 0.07, 0.42, 0.6, ferro).caixa(x, 0.43, 0, 0.07, 0.115, 0.64, ferro).caixa(x, 0.54, 0, 0.07, 0.055, 0.52, ferro)
+	return g.caixa(0, 0.36, 0.3, 0.13, 0.15, 0.04, ferro)
 
 ## Plantas e pedras do Stylized Nature MegaKit. A cor é branca: o tom vem de cada planta.
 static func plantas() -> Dictionary:

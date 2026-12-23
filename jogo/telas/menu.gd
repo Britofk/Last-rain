@@ -6,6 +6,10 @@ signal criar(nome: String, personagem: String)
 signal entrar(codigo: String, nome: String, personagem: String)
 ## Código completo digitado: dá para perguntar quem está lá.
 signal conferir(codigo: String)
+signal continuar(arquivo: String, nome: String, personagem: String)
+signal apagar(arquivo: String)
+
+const MUNDOS_A_VISTA := 5
 
 var _cartas := {}
 var _nome := LineEdit.new()
@@ -14,6 +18,9 @@ var _aviso := Estilo.texto("", 16, Estilo.ALERTA)
 var _criar: Button
 var _entrar: Button
 var _personagem := ""
+var _mundos := Estilo.caixa_vertical(8)
+var _caixa_mundos := PanelContainer.new()
+var _lista: Array[Dictionary] = []
 
 func montar(retratos: Dictionary) -> void:
 	theme = Estilo.tema()
@@ -69,10 +76,65 @@ func montar(retratos: Dictionary) -> void:
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		linha.add_child(b)
 	v.add_child(linha)
+	_caixa_mundos.add_theme_stylebox_override("panel", Estilo.caixa(Color(Estilo.NOITE, 0.88), Color.TRANSPARENT, Vector2(18, 14)))
+	_caixa_mundos.custom_minimum_size.x = 400
+	_caixa_mundos.add_child(_mundos)
+	add_child(_caixa_mundos)
+	_caixa_mundos.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
+	_caixa_mundos.grow_horizontal = GROW_DIRECTION_BEGIN
+	_caixa_mundos.grow_vertical = GROW_DIRECTION_BEGIN
+	_caixa_mundos.offset_right = -40
+	_caixa_mundos.offset_bottom = -40
+	_nome.text_changed.connect(func(_t: String) -> void:
+		mundos(_lista)
+		if Rede.endereco_de(_codigo.text):
+			_codigo_mudou(_codigo.text))
 	_codigo.text_changed.connect(_codigo_mudou)
 	for campo: LineEdit in [_nome, _codigo]:
 		campo.text_submitted.connect(func(_t: String) -> void: _ao_entrar() if _codigo.text else _ao_criar())
 	ocupados([])
+
+func nome() -> String:
+	return _nome.text
+
+## Mundos guardados, do mais recente ao mais antigo.
+func mundos(l: Array[Dictionary]) -> void:
+	_lista = l
+	_caixa_mundos.visible = not l.is_empty()
+	Estilo.limpar(_mundos)
+	_mundos.add_child(Estilo.texto("Seus mundos", 22, Estilo.PAPEL, "600"))
+	for m: Dictionary in l.slice(0, MUNDOS_A_VISTA):
+		var h := Estilo.caixa_horizontal(8)
+		var t := Estilo.caixa_vertical(-2)
+		t.size_flags_horizontal = SIZE_EXPAND_FILL
+		t.add_child(Estilo.texto(m.nome, 18, Estilo.PAPEL, "600"))
+		var meu: String = m.donos.get(Mundo.dono_de(_nome.text), "")
+		var hora := int(m.minutos) % 1440
+		t.add_child(Estilo.texto("Dia %d, %02d:%02d%s" % [Regras.dia(m.minutos), hora / 60, hora % 60, ". Você é " + Regras.personagem(meu).nome if meu else ""], 14, Estilo.BRUMA))
+		h.add_child(t)
+		h.add_child(Estilo.botao("Continuar", _ao_continuar.bind(m.arquivo), "Item"))
+		var fora := Estilo.botao("Apagar", Callable(), "ItemLeve")
+		fora.pressed.connect(func() -> void: # o segundo clique confirma
+			if fora.text == "Apagar":
+				fora.text = "Apagar mesmo?"
+			else:
+				apagar.emit(m.arquivo))
+		h.add_child(fora)
+		for b: Control in h.get_children().slice(1):
+			b.size_flags_vertical = SIZE_SHRINK_CENTER
+		_mundos.add_child(h)
+
+func _ao_continuar(arquivo: String) -> void:
+	if _tem_nome():
+		esperar(true)
+		continuar.emit(arquivo, _guardar_nome(), _personagem)
+
+func _tem_nome() -> bool:
+	if Mundo.dono_de(_nome.text):
+		return true
+	avisar("Escreva seu nome. É com ele que você volta ao seu personagem.")
+	_nome.grab_focus()
+	return false
 
 ## Com código preenchido, entrar é a ação principal; sem código, criar.
 func _codigo_mudou(t: String) -> void:
@@ -112,10 +174,14 @@ func _guardar_nome() -> String:
 	return _nome.text
 
 func _ao_criar() -> void:
+	if not _tem_nome():
+		return
 	esperar(true)
 	criar.emit(_guardar_nome(), _personagem)
 
 func _ao_entrar() -> void:
+	if not _tem_nome():
+		return
 	if not Rede.endereco_de(_codigo.text):
 		avisar("O código tem %d letras e números." % Rede.TAMANHO_CODIGO if _codigo.text.length() != Rede.TAMANHO_CODIGO else "Esse código não existe. Confira as letras.")
 		_codigo.grab_focus()

@@ -55,6 +55,11 @@ static func ambiente(fundo := Environment.BG_COLOR) -> Environment:
 	e.tonemap_white = 16
 	return e
 
+func iluminar(forca: float, cor: Color) -> void:
+	_sol.light_energy = forca
+	_sol.light_color = cor
+	camera.environment.background_color = Color("#1b2625") * clampf(forca * 2.5, 0.25, 1)
+
 func zoom(passo: int) -> void:
 	_nivel = clampi(_nivel + passo, 0, NIVEIS.size() - 1)
 

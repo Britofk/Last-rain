@@ -86,7 +86,8 @@ static func botao(s: String, f: Callable, tipo := "") -> Button:
 	var b := Button.new()
 	b.text = s
 	b.theme_type_variation = tipo
-	b.pressed.connect(f)
+	if f.is_valid():
+		b.pressed.connect(f)
 	return b
 
 ## Texto legível sobre o mundo.

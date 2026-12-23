@@ -10,7 +10,7 @@ const REPETIR := 0.1
 const VISTA := 34.0
 ## Ocos atrás do personagem só são percebidos até esta distância.
 const NUCA := 7.0
-const FAZENDO := ["", "Vasculhando", "Comendo", "Bebendo", "Tratando a ferida", "Fazendo"]
+const FAZENDO := ["", "Vasculhando", "Comendo", "Bebendo", "Tratando a ferida", "Fazendo", "Pregando a tábua", "Tirando", "Construindo"]
 
 ## O que cada corpo tinha da última vez, para notar o que mudou.
 class Corpo:
@@ -23,6 +23,9 @@ class Corpo:
 	var andou := 0.0
 	# Jogador
 	var etiqueta: Label
+	var luz: SpotLight3D
+	var olhos: OmniLight3D
+	var marteladas := 0
 	var personagem := ""
 	# Oco
 	var voz := 1.0
@@ -43,10 +46,16 @@ var cenario: Cenario
 var entrada: Entrada
 var som: Som
 var hud: Hud
+var tempo: Tempo
 
 var _corpos := {}
 var _ocos := {}
 var _objetos := {}
+var _construcoes := {}
+## Hora e chuva do último aviso, ou -1.
+var _hora_vista := -1.0
+var _chuva_vista := 0
+var _dentro := false
 var _relogio := Trilha.Relogio.new()
 var _ultimo := Movimento.Comando.new()
 var _enviado_em := 0.0
@@ -75,6 +84,12 @@ func _ready() -> void:
 	entrada.mochila.connect(_mochila)
 	entrada.fechar.connect(_fechar_painel)
 	entrada.trocar_arma.connect(_trocar_arma)
+	entrada.lanterna.connect(_acender)
+	entrada.pregar.connect(func() -> void: _obra("pregar"))
+	entrada.despregar.connect(func() -> void: _obra("despregar"))
+	tempo.relampejou.connect(func(daqui_a: float) -> void:
+		await get_tree().create_timer(daqui_a).timeout
+		som.tocar("trovao", som.ouvido() + Vector2.from_angle(randf() * TAU) * 6, 0.6 if _dentro else 1.0, 60, 0.9, _dentro))
 	_ler_estado()
 
 func _eu() -> Estado.Jogador:
@@ -89,6 +104,8 @@ func _ler_estado() -> void:
 	var e := Rede.estado
 	_relogio.receber(e.tick)
 	_ler_objetos(e.objetos)
+	_ler_construcoes(e.construcoes)
+	_noticiar(e)
 	for id: String in e.jogadores:
 		var j: Estado.Jogador = e.jogadores[id]
 		if _corpos.has(id) and _corpos[id].personagem != j.personagem:
@@ -111,7 +128,9 @@ func _ler_estado() -> void:
 	_informar()
 
 func _remover(de: Dictionary, id: String) -> void:
-	de[id].boneco.queue_free()
+	# Some já, mas só é apagado depois: ainda pode haver animação dele na agenda.
+	de[id].boneco.hide()
+	get_tree().create_timer(2).timeout.connect(de[id].boneco.queue_free)
 	if de[id].etiqueta:
 		de[id].etiqueta.queue_free()
 	de.erase(id)
@@ -123,6 +142,26 @@ func _criar(j: Estado.Jogador) -> Corpo:
 	c.pisou = Vector2(j.x, j.z)
 	c.etiqueta = hud.etiqueta(j.nome)
 	add_child(c.boneco)
+	c.luz = SpotLight3D.new()
+	c.luz.position = Vector3(0, 1.25, 0.5)
+	c.luz.rotation = Vector3(-0.15, PI, 0)
+	c.luz.spot_range = 13
+	c.luz.spot_angle = 33
+	c.luz.spot_attenuation = 0.8
+	c.luz.spot_angle_attenuation = 0.7
+	c.luz.light_energy = 9
+	c.luz.light_specular = 0
+	c.luz.light_color = Color("#fff1cf")
+	c.luz.shadow_enabled = true
+	c.luz.visible = false
+	var volta := Tempo.lampada(Vector3(0.0, 0.2, 0.2), 3.2, 0.7, Color("#fff1cf"), "de_mao") # o que rebate em quem segura
+	volta.light_energy = 0.7
+	c.luz.add_child(volta)
+	c.boneco.add_child(c.luz)
+	# Os olhos se acostumam ao escuro: um pouco em volta do próprio personagem continua visível.
+	c.olhos = Tempo.lampada(Vector3.ZERO, 6.5, 0.0, Color("#a9bfe8"), "de_mao")
+	c.olhos.top_level = true # fica do lado da câmera, para clarear o que se vê
+	c.boneco.add_child(c.olhos)
 	return c
 
 func _criar_oco(id: String, o: Estado.Oco) -> Corpo:
@@ -163,8 +202,11 @@ func _ler_jogador(c: Corpo, j: Estado.Jogador, eu: bool) -> void:
 			toca.call("deslize", 0.9))
 	var na_mao := j.tipo_na_mao()
 	if j.vida or j.virou:
-		b.segurar(na_mao)
+		b.segurar("martelo" if j.tarefa in [T.PREGAR, T.DESPREGAR, T.CONSTRUIR] else na_mao)
 		b.mochila("mochila" in j.tipos())
+	c.luz.visible = j.luz
+	if c.mudou(j, "luz"):
+		toca.call("lanterna", 1, 8)
 	if c.mudou(j, "quebras"):
 		toca.call("quebra_arma")
 	var tarefa_nova: bool = c.antes.get("tarefa", 0) != j.tarefa or c.antes.get("tarefa_em", j.tarefa_em) != j.tarefa_em
@@ -180,6 +222,7 @@ func _ler_jogador(c: Corpo, j: Estado.Jogador, eu: bool) -> void:
 				_depois(func() -> void: if c.antes.tarefa == T.COMER: toca.call("come", 0.8, 8), 1.0)
 			T.VASCULHAR: toca.call("abre_movel", 1, 10)
 			T.BEBER: toca.call("garrafa", 1, 10)
+			T.PREGAR, T.CONSTRUIR: c.marteladas = 0
 			_: toca.call("pano", 1, 10)
 	c.antes.tarefa = j.tarefa
 	c.antes.tarefa_em = j.tarefa_em
@@ -250,21 +293,71 @@ func _ler_objetos(objetos: Dictionary) -> void:
 		var o: Estado.Objeto = objetos[bloco]
 		var movel := cenario.esquadrias.obter(bloco)
 		if not _objetos.has(bloco):
-			_objetos[bloco] = { estado = o.estado, batidas = o.batidas }
-			cenario.mudar_objeto(bloco, o.estado)
+			_objetos[bloco] = { estado = o.estado, batidas = o.batidas, tabuas = o.tabuas }
+			cenario.mudar_objeto(bloco, o.estado, o.tabuas)
 			continue
 		var v: Dictionary = _objetos[bloco]
 		if v.batidas != o.batidas:
 			v.batidas = o.batidas
 			cenario.esquadrias.bater(bloco)
 			som.tocar("batida", movel.centro(), 1, 26)
+		if v.tabuas != o.tabuas:
+			var caiu: bool = v.tabuas > o.tabuas
+			v.tabuas = o.tabuas
+			cenario.mudar_objeto(bloco, o.estado, o.tabuas)
+			som.tocar("arromba" if caiu else "martelo", movel.centro(), 0.8, 22)
 		if v.estado == o.estado:
 			continue
 		v.estado = o.estado
-		cenario.mudar_objeto(bloco, o.estado)
+		cenario.mudar_objeto(bloco, o.estado, o.tabuas)
 		var nome: String = (["porta_fecha", "porta_abre", "arromba"] if movel.tipo == "porta" else ["janela", "janela", "vidro", "cacos"])[o.estado]
 		var forte := o.estado == 2
 		_depois(func() -> void: som.tocar(nome, movel.centro(), 1.3 if forte else 0.9, 34.0 if forte else 16.0))
+
+func _ler_construcoes(novas: Dictionary) -> void:
+	var mudou := false
+	for bloco: int in novas:
+		var o: Estado.Construcao = novas[bloco]
+		if not _construcoes.has(bloco):
+			_construcoes[bloco] = { tipo = o.tipo, batidas = o.batidas }
+			cenario.mudar_construcao(bloco, o.tipo)
+			mudou = true
+		elif _construcoes[bloco].batidas != o.batidas:
+			_construcoes[bloco].batidas = o.batidas
+			som.tocar("batida", _meio(bloco), 0.9, 24)
+	for bloco: int in _construcoes.keys():
+		if not novas.has(bloco):
+			_construcoes.erase(bloco)
+			cenario.mudar_construcao(bloco, "")
+			som.tocar("arromba", _meio(bloco), 0.8, 24)
+			mudou = true
+	if not mudou:
+		return
+	_saque = Itens.recipientes(cenario.mapa)
+	for bloco: int in _construcoes:
+		if _construcoes[bloco].tipo == "bau":
+			_saque.append(Itens.novo_bau(bloco, cenario.mapa.largura))
+
+func _meio(bloco: int) -> Vector2:
+	return Vector2(bloco % cenario.mapa.largura + 0.5, bloco / cenario.mapa.largura + 0.5)
+
+## Avisos do tempo, uma vez cada.
+func _noticiar(e: Estado) -> void:
+	hud.relogio(e.minutos, e.chuva)
+	var antes := _hora_vista
+	_hora_vista = e.minutos
+	if antes >= 0:
+		var passou := func(alvo: float) -> bool: return antes < alvo and e.minutos >= alvo
+		var hoje := (Regras.dia(e.minutos) - 1) * 1440.0
+		if passou.call(hoje + 18.5 * 60):
+			hud.avisar("Está anoitecendo. No escuro os Ocos vêm em bando.")
+		elif passou.call(hoje + 6 * 60):
+			hud.avisar("Amanheceu. Dia %d." % Regras.dia(e.minutos))
+		elif passou.call(Regras.DIAS_DE_ENERGIA * 1440.0):
+			hud.avisar("A luz da rua acabou.")
+	if e.chuva and not _chuva_vista:
+		hud.avisar("Chuva. Os Ocos ficam mais rápidos.")
+	_chuva_vista = e.chuva
 
 # ---------- a cada quadro ----------
 
@@ -295,20 +388,34 @@ func _process(dt: float) -> void:
 			c.boneco.rotation.y = p.direcao
 		c.boneco.virar(p.direcao, dt)
 		if j.tarefa and not c.boneco.ocupado():
-			c.boneco.tocar("Consumir" if j.tarefa in [T.COMER, T.BEBER] else "Mexer", 0.8)
+			var obra: bool = j.tarefa in [T.PREGAR, T.CONSTRUIR]
+			if not obra: c.boneco.tocar("Consumir" if j.tarefa in [T.COMER, T.BEBER] else "Mexer", 0.8)
+		if j.tarefa in [T.PREGAR, T.CONSTRUIR]:
+			var n := floori((t / Regras.PASSO - j.tarefa_em) / Regras.TPS * 1.6 + 0.4)
+			if n > c.marteladas:
+				c.marteladas = n
+				c.boneco.tocar("Slash", 1.7)
+				som.tocar("martelo", Vector2(p.pos.x, p.pos.z), 0.9, 24)
 		c.boneco.animar(dt)
 		if id == Rede.eu:
 			aqui = Vector2(p.pos.x, p.pos.z)
 			olhar = c.boneco.rotation.y
 			hud.tarefa(FAZENDO[j.tarefa], clampf((servidor / Regras.PASSO - j.tarefa_em) / maxf(1, j.tarefa_dura), 0, 1))
 			palco.mirar(aqui.x, aqui.y, true, _ultimo.anda() and not entrada.arrastando)
-			cenario.atualizar(aqui, Vector2(palco.centro.x, palco.centro.z))
+			c.olhos.position = p.pos + Vector3(1.3, 2.2, 1.3)
+			c.olhos.light_energy = 0.8 * (1 - Regras.claridade(Rede.estado.minutos))
+			_dentro = cenario.atualizar(aqui, Vector2(palco.centro.x, palco.centro.z))
 			som.ouvir(aqui.x, aqui.y)
 		_pisar(c, j)
 	cenario.esquadrias.animar(dt)
 	palco.atualizar(dt)
 	_mostrar_ocos(dt, t, eu, aqui, olhar)
-	som.fundo("mata", 1)
+	var chuva := Rede.estado.chuva / 100.0
+	var dia := Regras.claridade(Rede.estado.minutos)
+	tempo.atualizar(dt, Rede.estado.minutos, chuva)
+	som.fundo("mata", (0.25 + 0.75 * dia) * (1 - 0.7 * chuva))
+	som.fundo("chuva", chuva * (0.45 if _dentro else 1.0))
+	som.fundo("grilos", (1 - dia) * (1 - chuva) * (0.35 if _dentro else 1.0))
 	som.fundo("agua", maxf(0, 1 - aqui.distance_to(Vector2(10, 52.5)) / 17))
 	for id: String in _corpos: # depois da câmera, para os nomes acompanharem este quadro
 		var c: Corpo = _corpos[id]
@@ -396,19 +503,43 @@ func _aconselhar() -> void:
 		var r: Estado.Recipiente = Rede.estado.recipientes.get(a.movel.bloco)
 		var nome: String = Itens.NOME_MOVEL.get(a.movel.tipo, "móvel").to_lower()
 		if not eu.tarefa:
+			if a.movel.tipo == "bau":
+				d.append(["X", "desmontar"])
 			d.append(["E", "fechar" if hud.mochila.visible and _movel == a.movel else "vasculhar: " + nome if not r else "abrir: " + nome + ("" if r.itens else " (vazio)")])
 	elif a.has("porta"):
 		var o: Movel = a.porta
 		var e := _estado(o)
 		if e == 1 and o.tipo == "porta" and Rede.estado.ocos.values().any(func(n: Estado.Oco) -> bool: return n.vivo and o.centro().distance_to(Vector2(n.x, n.z)) < 0.55):
 			d.append(["!", "um Oco está no vão da porta"])
-		elif e < 2:
+		elif e < 2 and not o.tabuas:
 			d.append(["E", ("fechar " if e else "abrir ") + ("a porta" if o.tipo == "porta" else "a janela")])
+		if _pode_pregar(eu) and o.tabuas < Regras.TABUAS.maximo:
+			d.append(["B", "pregar tábua (%d de %d)" % [o.tabuas, Regras.TABUAS.maximo]] if o.aceita_tabua(e) else ["B", "feche para pregar tábuas"])
+		if o.tabuas and "martelo" in eu.tipos():
+			d.append(["X", "tirar uma tábua"])
+		if o.tabuas:
+			hud.dicas(d)
+			return
 		if o.tipo == "janela" and e == 0:
 			d.append(["F", "quebrar o vidro"])
 		if o.tipo == "janela" and e == Regras.JANELA.quebrada:
 			d.append(["F", "tirar os cacos"])
+	elif _fogueira_perto(eu) >= 0 and not eu.tarefa:
+		d.append(["X", "desmanchar a fogueira"])
 	hud.dicas(d)
+
+func _pode_pregar(eu: Estado.Jogador) -> bool:
+	var pregos := 0
+	for i: Estado.Item in eu.itens.values():
+		pregos += i.usos if i.tipo == "pregos" else 0
+	var tipos := eu.tipos()
+	return "martelo" in tipos and "madeira" in tipos and pregos >= Regras.TABUAS.pregos
+
+func _fogueira_perto(eu: Estado.Jogador) -> int:
+	for bloco: int in _construcoes:
+		if _construcoes[bloco].tipo == "fogueira" and Itens.alcanca_movel(cenario.terreno, PackedInt32Array([bloco]), eu.x, eu.z) != Vector2.INF:
+			return bloco
+	return -1
 
 func _estado(o: Movel) -> int:
 	return _objetos[o.bloco].estado if _objetos.has(o.bloco) else 0
@@ -500,6 +631,31 @@ func _atacar(ponto: Vector2) -> void:
 				alvo = o.centro()
 	Rede.pedir("atacar", { direcao = eu.direcao if alvo == Vector2.INF else atan2(alvo.x - aqui.x, alvo.y - aqui.y) })
 
+func _acender() -> void:
+	var eu := _eu()
+	if not eu or not eu.vida:
+		return
+	if not eu.itens.values().any(func(i: Estado.Item) -> bool: return i.tipo == "lanterna" and i.usos > 0):
+		hud.avisar("A bateria acabou. Procure pilhas." if "lanterna" in eu.tipos() else "Você não tem lanterna.")
+	else:
+		Rede.pedir("lanterna")
+
+## Prega ou tira uma tábua do que está à frente; tirar também desmonta baú e fogueira.
+func _obra(pedido: String) -> void:
+	var eu := _eu()
+	if not eu or not eu.vida or eu.tarefa:
+		return
+	var a := _alvo(eu)
+	if a.has("porta"):
+		if pedido == "pregar" and not _pode_pregar(eu):
+			hud.avisar("Para pregar uma tábua: martelo, 1 madeira e %d pregos." % Regras.TABUAS.pregos)
+		else:
+			Rede.pedir(pedido, { bloco = a.porta.bloco })
+	elif pedido == "despregar":
+		var bloco: int = a.movel.bloco if a.has("movel") and a.movel.tipo == "bau" else _fogueira_perto(eu)
+		if bloco >= 0:
+			Rede.pedir(pedido, { bloco = bloco })
+
 ## R: próxima arma da mochila; depois da última, mãos livres.
 func _trocar_arma() -> void:
 	var eu := _eu()
@@ -556,7 +712,7 @@ func _mostrar_itens() -> void:
 			chao[id] = i
 	var perto := []
 	for r: Dictionary in Itens.RECEITAS:
-		if r.has("perto") and Itens.perto_de_peca(t, r.perto, eu.x, eu.z):
+		if Itens.lugar_para_construir(t, eu.x, eu.z, eu.direcao) >= 0 if r.has("constroi") else r.has("perto") and Itens.perto_de_peca(t, r.perto, eu.x, eu.z):
 			perto.append(r.id)
 	hud.mochila.atualizar(eu, chao, _movel if aberto else null, aberto.itens if aberto else {}, perto)
 

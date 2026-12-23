@@ -12,16 +12,34 @@ const SEGUNDOS_PARA_RECONECTAR := 60
 const MAX_NOME := 16
 
 enum Acao { PARADO, ANDAR, CORRER, PULAR, AGACHADO, ANDAR_AGACHADO, TRANSPOR, CAIDO, ESQUIVAR, DERRUBADO }
-enum Tarefa { NENHUMA, VASCULHAR, COMER, BEBER, CURAR, FABRICAR }
+enum Tarefa { NENHUMA, VASCULHAR, COMER, BEBER, CURAR, FABRICAR, PREGAR, DESPREGAR, CONSTRUIR }
 enum Desvio { ROLAR, RECUO, ESQUERDA, DIREITA }
 enum Oco { COMUM, ENCHARCADO, GRITADOR }
 ## Estado de porta e janela. Janela quebrada tem cacos presos na moldura: passar corta.
 const PORTA := { fechada = 0, aberta = 1, arrombada = 2 }
 const JANELA := { fechada = 0, aberta = 1, quebrada = 2, limpa = 3 }
-const VIDA_OBJETO := { porta = 100.0, janela = 20.0 }
+const VIDA_OBJETO := { bau = 150.0, fogueira = 60.0, porta = 100.0, janela = 20.0 }
+
+## Tábuas em portas e janelas. "vida" de cada uma; "tapa": a partir de quantas não se vê através da janela.
+const TABUAS := { maximo = 4, vida = 80.0, pregos = 2, tapa = 3 }
+
+## Um dia do jogo dura "dia" segundos. O mundo começa às "comeca" minutos do dia 1.
+const RELOGIO := { dia = 40 * 60, comeca = 8 * 60 }
+const MINUTOS_POR_SEGUNDO := 1440.0 / (40 * 60)
+## A luz dos postes acaba no fim deste dia.
+const DIAS_DE_ENERGIA := 3
+## Horas seguidas de tempo seco e de chuva; "vira": segundos para a chuva chegar à força máxima.
+const CLIMA := { seco = [5.0, 14.0], chuva = [2.0, 6.0], vira = 40.0 }
+## O que muda nos Ocos com chuva forte e na noite fechada.
+const NA_CHUVA := { velocidade = 1.4, ouvidos = 0.65, bando = 0.8 }
+const NA_NOITE := { velocidade = 1.1, ouvidos = 1.2, visao = 0.55 }
+## Hordas: a que horas vêm, de quantos Ocos no dia 1, quantos a mais por dia e o máximo.
+const HORDA := { horas = [21, 0, 3], comeca = 4, por_dia = 2, maximo = 12, populacao = 50 }
+## Segundos por ponto de bateria da lanterna, e metros em volta de um poste ou fogueira em que se é visto de longe.
+const LUZ := { bateria = 9.0, poste = 4.5 }
 
 ## Raio, em metros, em que os Ocos escutam cada ação.
-const BARULHO := { agachado = 1.2, andar = 5.0, correr = 12.0, pular = 6.0, transpor = 5.0, moita = 3.5, porta = 4.0, golpe = 7.0, esquiva = 5.0, batida = 10.0, vidro = 20.0, vasculhar = 2.5, cacos = 6.0, grito = 25.0 }
+const BARULHO := { agachado = 1.2, andar = 5.0, correr = 12.0, pular = 6.0, transpor = 5.0, moita = 3.5, porta = 4.0, golpe = 7.0, esquiva = 5.0, batida = 10.0, vidro = 20.0, vasculhar = 2.5, martelo = 12.0, machado = 12.0, cacos = 6.0, grito = 25.0 }
 ## Quanto do alcance da visão dos Ocos vale contra o jogador. Na moita, só quem está colado percebe.
 const VISIVEL := { em_pe = 1.0, agachado = 0.55, na_moita = 0.13 }
 
@@ -55,12 +73,12 @@ const CORPO := {
 	volta = 8.0, sem_comida = 10.0, sem_agua = 6.0, doente = 4.0, cura = 0.4, # segundos por ponto de vida
 }
 ## Segundos que cada coisa leva. Andar interrompe.
-const DEMORA := { vasculhar = 1.6, comer = 2.0, beber = 1.6, curar = 3.0 }
+const DEMORA := { vasculhar = 1.6, comer = 2.0, beber = 1.6, curar = 3.0, pregar = 3.0, despregar = 2.0 }
 
-## "carga": quilos sem mochila. "tratamento": multiplica o tempo dos curativos. "barulho": o raio dos passos.
+## "constroi": multiplica a vida das tábuas. "carga": quilos sem mochila. "tratamento": multiplica o tempo dos curativos. "barulho": o raio dos passos.
 const PERSONAGENS := [
 	{ id = "dandara", nome = "Dandara", papel = "Enfermeira, 29", detalhe = "Cura mais rápido, carrega menos", modelo = "Sam", andar = 1.6, correr = 4.0, vida = 100, barulho = 1.0, carga = 11.0, tratamento = 0.6 },
-	{ id = "tonho", nome = "Tonho", papel = "Pedreiro, 54", detalhe = "Corre menos, constrói melhor", modelo = "Shaun", andar = 1.6, correr = 3.4, vida = 100, barulho = 1.0, carga = 15.0, tratamento = 1.0 },
+	{ id = "tonho", nome = "Tonho", papel = "Pedreiro, 54", detalhe = "Corre menos, constrói melhor", modelo = "Shaun", andar = 1.6, correr = 3.4, vida = 100, barulho = 1.0, carga = 15.0, tratamento = 1.0, constroi = 1.5 },
 	{ id = "jade", nome = "Jade", papel = "Entregadora, 19", detalhe = "Rápida e silenciosa, mas frágil", modelo = "Lis", andar = 1.6, correr = 4.6, vida = 75, barulho = 0.75, carga = 15.0, tratamento = 1.0 },
 	{ id = "caio", nome = "Caio", papel = "Mecânico, 33", detalhe = "Vai consertar veículos", modelo = "Matt", andar = 1.6, correr = 4.0, vida = 100, barulho = 1.0, carga = 15.0, tratamento = 1.0 },
 ]
@@ -70,6 +88,20 @@ static func personagem(id: Variant) -> Dictionary:
 		if id is String and p.id == id:
 			return p
 	return {}
+
+static func dia(minutos: float) -> int:
+	return int(minutos) / 1440 + 1
+
+static func hora(minutos: float) -> float:
+	return fmod(minutos, 1440.0) / 60
+
+## 1 de dia, 0 na noite fechada.
+static func claridade(minutos: float) -> float:
+	var h := hora(minutos)
+	return smoothstep(5.0, 7.5, h) * (1 - smoothstep(18.0, 20.3, h))
+
+static func tem_energia(minutos: float) -> bool:
+	return dia(minutos) <= DIAS_DE_ENERGIA
 
 static func velocidade_esquiva(t: float, tipo: int) -> float:
 	return ESQUIVA.velocidade * (1.0 if tipo == Desvio.ROLAR else ESQUIVA.curta) * (1.0 - 0.45 * t / ESQUIVA.duracao)

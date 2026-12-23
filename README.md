@@ -1,12 +1,13 @@
 # Última Chuva
 
-Sobrevivência zumbi isométrica para 1 a 4 jogadores, feita no **Godot 4.8**. Etapa atual: **3, itens, fome e sede**.
+Sobrevivência zumbi isométrica para 1 a 4 jogadores, feita no **Godot 4.8**. Etapa atual: **4, base e tempo**.
 
 ## Jogar
 
 1. Abra o Godot 4.8, escolha **Importar** e aponte para o `project.godot` desta pasta. Na primeira vez ele leva um instante preparando os modelos.
 2. Aperte **F5**.
-3. Quem cria o mundo vê um código no alto da tela. Os outros digitam esse código no menu.
+3. Escreva seu nome. É com ele que você volta ao seu personagem.
+4. Quem cria o mundo vê um código no alto da tela. Os outros digitam esse código no menu.
 
 O computador de quem cria o mundo é o servidor: se essa pessoa sair, o mundo fecha. O código funciona entre computadores **na mesma rede**. O Windows pode pedir permissão na primeira vez; aceite para redes privadas. Para jogar pela internet, use uma rede virtual como o Tailscale e digite o endereço IP no lugar do código, ou libere a porta 2567 (UDP) no roteador.
 
@@ -22,11 +23,20 @@ O computador de quem cria o mundo é o servidor: se essa pessoa sair, o mundo fe
 | E | abrir e fechar porta ou janela, vasculhar móvel, pegar o que está no chão |
 | Tab ou I | mochila: comer, beber, tratar, empunhar, largar e fabricar (Esc fecha) |
 | R | trocar de arma; depois da última, mãos livres |
+| L | acender e apagar a lanterna |
+| B | pregar uma tábua na porta ou janela à frente: gasta 1 madeira e 2 pregos, com martelo |
+| X | tirar uma tábua, ou desmontar um baú ou fogueira |
 | Clique | bater na direção do ponteiro; o terceiro golpe seguido empurra e derruba. Também quebra janela e porta |
 | F | bater no zumbi mais próximo ou na janela ao lado |
 | Roda do mouse | zoom; segurando e arrastando, move a câmera (volta quando você anda) |
 | M | ligar e desligar o som (o volume fica na barra do alto) |
 | F11 | tela cheia |
+
+## Mundos guardados
+
+O mundo é salvo a cada minuto e ao sair, no computador de quem o criou. No menu, **Seus mundos** mostra os guardados: *Continuar* abre no ponto em que parou, e cada pessoa volta ao próprio personagem usando o mesmo nome. *Apagar* manda o arquivo para a lixeira do Windows.
+
+Os arquivos ficam em `%APPDATA%\Godot\app_userdata\Última Chuva\mundos`. Ao lado de cada um há um `.antes`, com a gravação anterior: se o arquivo estragar, o jogo usa esse.
 
 ## Pastas
 
@@ -37,7 +47,7 @@ O computador de quem cria o mundo é o servidor: se essa pessoa sair, o mundo fe
 - `docs`: especificação, decisões, mecânicas e licenças.
 - `versao-web`: a primeira versão, em Three.js e Colyseus, guardada como referência. Também é ela que prepara a arte.
 
-Peso, efeito, dano, receitas e o que cada móvel guarda estão em `jogo/regras/itens.gd`. O ritmo da fome e da sede está em `CORPO`, em `jogo/regras/regras.gd`.
+Peso, efeito, dano, receitas e o que cada móvel guarda estão em `jogo/regras/itens.gd`. Relógio, chuva, hordas e tábuas estão em `jogo/regras/regras.gd`. O ritmo da fome e da sede está em `CORPO`, em `jogo/regras/regras.gd`.
 
 ## Editar o mapa
 
@@ -53,7 +63,7 @@ godot --path . res://testes/robo.tscn --windowed -- PASTA_DAS_FOTOS combate
 godot --headless --path . -- --servidor
 ```
 
-O primeiro confere as regras. O segundo abre o jogo e joga sozinho; `lugares` tira fotos, e `anfitriao` com `visita`, abertos juntos, testam dois jogadores. O terceiro abre só o servidor.
+O primeiro confere as regras. O segundo abre o jogo e joga sozinho; `lugares` tira fotos, e `anfitriao` com `visita`, abertos juntos, testam dois jogadores; `base_a` com `base_b` testam fechar e reabrir o mundo; `noite` mostra chuva, luzes e construções. O terceiro abre só o servidor, que continua sempre o mesmo mundo (`servidor.mundo`) e o salva a cada minuto.
 
 ## Licenças
 

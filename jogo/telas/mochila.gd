@@ -35,7 +35,7 @@ func _ready() -> void:
 
 func atualizar(eu: Estado.Jogador, chao: Dictionary, movel: Itens.Recipiente, no_movel: Dictionary, perto: Array) -> void:
 	var ferido := eu.vida < eu.vida_maxima or eu.sangrando
-	var agora := [_chave(eu.itens), eu.mao, eu.personagem, ferido, _chave(chao), movel, _chave(no_movel), perto]
+	var agora := [_chave(eu.itens), eu.mao, eu.luz, eu.personagem, ferido, _chave(chao), movel, _chave(no_movel), perto]
 	if agora == _antes and _colunas[0].get_child_count():
 		return
 	_antes = agora
@@ -63,10 +63,14 @@ func _carrega(v: VBoxContainer, eu: Estado.Jogador, ferido: bool, movel: Itens.R
 			l.append(["Tirar da mão" if id == eu.mao else "Empunhar", "usar", { item = id }, "Item"])
 		elif VERBO.has(tipo) and (tipo != "cura" or ferido):
 			l.append([VERBO[tipo], "usar", { item = id }, "Item"])
+		elif tipo == "luz" and i.usos:
+			l.append(["Apagar" if eu.luz else "Acender", "usar", { item = id }, "Item"])
+		elif tipo == "pilha" and "lanterna" in eu.tipos():
+			l.append(["Trocar pilhas", "usar", { item = id }, "Item"])
 		l.append(["Guardar", "largar", { bloco = movel.bloco, item = id }, "ItemLeve"] if movel else ["Largar", "largar", { item = id }, "ItemLeve"])
 		return l)
 	var tipos := eu.tipos()
-	var receitas := Itens.RECEITAS.filter(func(r: Dictionary) -> bool: return r.usa.keys().any(func(t: String) -> bool: return t in tipos))
+	var receitas := Itens.RECEITAS.filter(func(r: Dictionary) -> bool: return (r.usa.keys() + [r.get("com", "")]).any(func(t: String) -> bool: return t in tipos))
 	if receitas:
 		_topo(v, "Dá para fazer")
 	for r: Dictionary in receitas:
@@ -77,10 +81,19 @@ func _carrega(v: VBoxContainer, eu: Estado.Jogador, ferido: bool, movel: Itens.R
 			if n > 0:
 				falta.append("%d %s" % [n, Itens.ITENS[t].nome.to_lower()])
 			gasta.append("%d %s" % [r.usa[t], Itens.ITENS[t].nome.to_lower()])
-		var longe: bool = r.has("perto") and not r.id in perto
+		if r.has("pregos"):
+			var tenho := 0
+			for i: Estado.Item in eu.itens.values():
+				tenho += i.usos if i.tipo == "pregos" else 0
+			if tenho < r.pregos:
+				falta.append("%d pregos" % (r.pregos - tenho))
+			gasta.append("%d pregos" % r.pregos)
+		if r.has("com") and not r.com in tipos:
+			falta.append(Itens.ITENS[r.com].nome.to_lower())
+		var longe: bool = r.has("onde") and not r.id in perto
 		var b := _botao(["Fazer", "fabricar", { receita = r.id }, "Item"])
 		b.disabled = falta.size() > 0 or longe
-		_linha(v, r.faz, r.nome, "Falta " + " e ".join(falta) if falta else "Só " + r.onde if longe else "Gasta " + ", ".join(gasta), [b])
+		_linha(v, r.get("faz", r.get("constroi")), r.nome, "Falta " + " e ".join(falta) if falta else "Só " + r.onde if longe else "Gasta " + ", ".join(gasta) if gasta else "Com " + Itens.ITENS[r.com].nome.to_lower(), [b])
 
 func _topo(v: VBoxContainer, titulo: String, ao_lado: Control = null) -> void:
 	var h := Estilo.caixa_horizontal(8)
@@ -152,6 +165,10 @@ static func _efeitos(i: Estado.Item) -> Array:
 	var d: Dictionary = Itens.ITENS[i.tipo]
 	if d.has("arma"):
 		return ["Estado %d%%" % roundi(100.0 * i.usos / Itens.usos(i.tipo))]
+	if i.tipo == "lanterna":
+		return ["Bateria %d%%" % i.usos, d.nota]
+	if i.tipo == "pregos":
+		return ["%d pregos" % i.usos]
 	var l := []
 	if d.has("comida"): l.append("Comida %+d" % d.comida)
 	if d.has("agua"): l.append("Água %+d" % d.agua)

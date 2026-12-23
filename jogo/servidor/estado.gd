@@ -12,7 +12,7 @@ class Item:
 
 class Jogador:
 	const CAMPOS := ["nome", "personagem", "x", "y", "z", "direcao", "acao", "conectado", "vida", "vida_maxima", "golpes", "golpe", "feridas", "travessias", "esquivas", "desvio", "gestos",
-		"folego", "sangrando", "escondido", "virou", "comida", "agua", "doente", "curando", "mao", "quebras", "tarefa", "tarefa_dura", "tarefa_em", "itens"]
+		"folego", "sangrando", "escondido", "virou", "comida", "agua", "doente", "curando", "mao", "quebras", "tarefa", "tarefa_dura", "tarefa_em", "luz", "itens"]
 	var nome := ""
 	var personagem := ""
 	var x := 0.0
@@ -49,6 +49,8 @@ class Jogador:
 	## Duração da tarefa, em tiques, e quando começou.
 	var tarefa_dura := 0
 	var tarefa_em := 0
+	## Lanterna acesa.
+	var luz := false
 	## Chave -> Item, na ordem em que entraram.
 	var itens := {}
 	func tipos() -> Array:
@@ -75,8 +77,9 @@ class Oco:
 
 ## Porta ou janela.
 class Objeto:
-	const CAMPOS := ["estado", "batidas"]
+	const CAMPOS := ["estado", "batidas", "tabuas"]
 	var estado := 0
+	var tabuas := 0
 	var batidas := 0
 
 ## Móvel já vasculhado. Antes disso, ninguém recebe o que há dentro.
@@ -84,7 +87,13 @@ class Recipiente:
 	const CAMPOS := ["itens"]
 	var itens := {}
 
-const COLECOES := { jogadores = Jogador, ocos = Oco, objetos = Objeto, recipientes = Recipiente, chao = Item }
+class Construcao:
+	const CAMPOS := ["tipo", "batidas"]
+	var tipo := ""
+	var batidas := 0
+
+const GERAIS := ["mortos", "minutos", "chuva"]
+const COLECOES := { construcoes = Construcao, jogadores = Jogador, ocos = Oco, objetos = Objeto, recipientes = Recipiente, chao = Item }
 
 var tick := 0
 var jogadores := {}
@@ -93,12 +102,18 @@ var ocos := {}
 var objetos := {}
 var recipientes := {}
 var chao := {}
+## Baús e fogueiras feitos pelos jogadores, por bloco.
+var construcoes := {}
 ## Personagens mortos neste mundo.
 var mortos: Array = []
+## Minutos do jogo desde a meia-noite do dia 1.
+var minutos: int = Regras.RELOGIO.comeca
+## Força da chuva, de 0 a 100.
+var chuva := 0
 
 ## Os valores de agora, em listas simples, para comparar e enviar.
 func retrato() -> Dictionary:
-	var r := { mortos = mortos.duplicate() }
+	var r := { mortos = mortos.duplicate(), minutos = minutos, chuva = chuva }
 	for nome: String in COLECOES:
 		var de: Dictionary = get(nome)
 		var para := {}
@@ -125,8 +140,9 @@ static func _itens_em_lista(itens: Dictionary) -> Array:
 ## O que mudou de um retrato para o outro. Novo: lista completa. Alterado: { posição: valor }. Removido: null.
 static func diferenca(antes: Dictionary, agora: Dictionary) -> Dictionary:
 	var d := {}
-	if antes.get("mortos") != agora.mortos:
-		d.mortos = agora.mortos
+	for g: String in GERAIS:
+		if antes.get(g) != agora[g]:
+			d[g] = agora[g]
 	for nome: String in COLECOES:
 		var a: Dictionary = antes.get(nome, {})
 		var b: Dictionary = agora[nome]
@@ -154,8 +170,9 @@ static func diferenca(antes: Dictionary, agora: Dictionary) -> Dictionary:
 ## Do lado de quem recebe: traz este estado para o tique dado.
 func aplicar(novo_tick: int, d: Dictionary) -> void:
 	tick = novo_tick
-	if d.has("mortos"):
-		mortos = d.mortos
+	for g: String in GERAIS:
+		if d.has(g):
+			set(g, d[g])
 	for nome: String in COLECOES:
 		var em: Dictionary = get(nome)
 		var mudou: Dictionary = d.get(nome, {})
@@ -176,6 +193,20 @@ static func _lista_em_itens(l: Array) -> Dictionary:
 	for i in range(0, l.size(), 3):
 		r[l[i]] = novo_item(l[i + 1], l[i + 2])
 	return r
+
+# ---------- para salvar: cada campo pelo nome, para versões futuras do jogo ainda lerem ----------
+
+static func em_ficha(o: Object) -> Dictionary:
+	var r := {}
+	for c: String in o.CAMPOS:
+		r[c] = _itens_em_lista(o.get(c)) if c == "itens" else o.get(c)
+	return r
+
+static func de_ficha(o: Object, f: Dictionary) -> Object:
+	for c: String in o.CAMPOS:
+		if f.has(c):
+			o.set(c, _lista_em_itens(f[c]) if c == "itens" else f[c])
+	return o
 
 static func novo_item(tipo: String, usos := -1) -> Item:
 	var i := Item.new()

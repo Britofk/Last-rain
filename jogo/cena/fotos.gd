@@ -15,16 +15,19 @@ func tirar(dono: Node) -> void:
 	for i in Regras.PERSONAGENS.size():
 		retratos[Regras.PERSONAGENS[i].id] = _recorte(foto, i, 4, 384)
 
-	var tipos := Itens3D.modelos().keys()
+	var modelos := Itens3D.modelos().duplicate()
+	modelos.bau = Pecas.bau().malha()
+	modelos.fogueira = Geo.ler_modelos("objetos").fogueira
+	var tipos := modelos.keys()
 	var pecas := []
 	var frente := Vector3.ONE.normalized()
 	var ponta := (Vector3(1, 0, -1).normalized() + Vector3(-1, 2, -1).normalized()).normalized()
 	for t: String in tipos:
 		var m := MeshInstance3D.new()
-		m.mesh = Itens3D.malha(t)
+		m.mesh = modelos[t]
 		m.material_override = Boneco.material(null)
 		var b := m.mesh.get_aabb()
-		var arma := b.size.z > 0.75
+		var arma := b.size.z > 0.75 and not t in ["bau", "fogueira"]
 		if arma: # compridas: em pé na diagonal da foto, de face
 			m.basis = Basis(frente.cross(ponta), frente, ponta)
 			if b.size.y > 2 * b.size.x:

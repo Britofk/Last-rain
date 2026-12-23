@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Última Chuva"
 config/description="Sobrevivência zumbi isométrica para 1 a 4 jogadores."
-config/version="0.3.0"
+config/version="0.4.0"
 run/main_scene="res://jogo/principal.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/bg_color=Color(0.0706, 0.1059, 0.1098, 1)
@@ -71,6 +71,14 @@ interior={
 "value": Vector4(0, 0, 0, 0)
 }
 dentro={
+"type": "float",
+"value": 0.0
+}
+ceu_agora={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+molhado={
 "type": "float",
 "value": 0.0
 }

@@ -11,6 +11,8 @@ class Peca:
 	var o: Movel
 	var no: Node3D
 	var folha: MeshInstance3D
+	var tabuas: MeshInstance3D
+	var pregadas := 0
 	var estado := -1
 	var alvo := 0.0
 	var tremor := 0.0
@@ -31,6 +33,9 @@ func montar(mapa: Mapa, objetos: Dictionary[String, ArrayMesh]) -> void:
 		p.no.rotation.y = 0.0 if o.em_x else -PI / 2
 		p.folha = MeshInstance3D.new()
 		p.no.add_child(p.folha)
+		p.tabuas = MeshInstance3D.new()
+		p.tabuas.material_override = Materiais.obter({ textura = "madeira", por_metro = 0.9, alta = true, casa = true })
+		p.no.add_child(p.tabuas)
 		add_child(p.no)
 		if o.tipo == "porta":
 			var g := Geo.new().juntar(folha)
@@ -64,6 +69,25 @@ func mudar(bloco: int, estado: int, ja := false) -> void:
 	if not p.caindo:
 		p.folha.rotation.x = 0
 		p.folha.position = Vector3(-0.46, 0, 0)
+
+## Mostra "n" tábuas atravessadas, dos dois lados do vão.
+func pregar(bloco: int, n: int) -> void:
+	var p: Peca = pecas.get(bloco)
+	if not p or p.pregadas == n:
+		return
+	p.pregadas = n
+	var g := Geo.new()
+	var alturas: Array = [1.12, 1.68, 1.4, 1.93] if p.o.tipo == "janela" else [1.05, 1.6, 0.5, 1.95]
+	for i in n:
+		var torto := sin(bloco * 1.7 + i * 2.9) * 0.09
+		var tom := Color("#c39a68").darkened(0.12 * fposmod(sin(bloco * 3.1 + i) * 43.7, 1.0))
+		for lado: float in [-1, 1]:
+			var giro := Basis(Vector3.BACK, torto * lado)
+			g.bloco(1.16, 0.19, 0.045, 0, alturas[i], lado * 0.14, tom, giro)
+			for ponta: float in [-0.5, 0.5]: # cabeças dos pregos
+				var onde := giro * Vector3(ponta, 0, 0)
+				g.bloco(0.035, 0.035, 0.02, onde.x, alturas[i] + onde.y, lado * 0.17, Color("#4b4f52"))
+	p.tabuas.mesh = g.marcar(p.o.x + 0.5, p.o.z + 0.5, 0 if p.o.em_x else 1).malha() if n else null
 
 ## Pancada: treme por um instante.
 func bater(bloco: int) -> void:

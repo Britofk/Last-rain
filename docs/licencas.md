@@ -32,6 +32,9 @@
 | Mastigadas (`crunch.*`) | StarNinjas, em OpenGameArt | CC0 1.0 | https://opengameart.org/content/7-eating-crunches | `versao-web/assets/originais/sons/escolhidos`, `arte/sons` |
 | Pulos (`jumppp*`) | IgnasD, em OpenGameArt | CC0 1.0 | https://opengameart.org/content/jumping-man-sounds | `versao-web/assets/originais/sons/escolhidos`, `arte/sons` |
 | Passos em cascalho e folhas; vidro (`glass_breaking.wav`); mata (`Forest_Ambience.mp3`) | autores em OpenGameArt | CC0 1.0 | https://opengameart.org | idem |
+| Chuva (`chuva_ylmir_2.ogg`) | Ylmir, em OpenGameArt | CC0 1.0 | https://opengameart.org/content/rain-loopable | `versao-web/assets/originais/sons`, `arte/sons/chuva_0.ogg` |
+| Grilos (`crickets_1.mp3`) | Wolfgang_, em OpenGameArt | CC0 1.0 | https://opengameart.org/content/crickets-ambient-noise-loopable | `versao-web/assets/originais/sons`, `arte/sons/grilos_0.ogg` |
+| Trovão e botão da lanterna (100 CC0 SFX 2) | rubberduck, em OpenGameArt | CC0 1.0 | https://opengameart.org/content/100-cc0-sfx-2 | `versao-web/assets/originais/sons`, `arte/sons` |
 | Relevo das ondas (`waternormals.jpg`) | autores do three.js | MIT | https://github.com/mrdoob/three.js | `versao-web/assets/originais/texturas`, `arte/texturas/agua_n.webp` |
 | Godot Engine 4.8 | Juan Linietsky, Ariel Manzur e colaboradores | MIT | https://godotengine.org | programa que roda o jogo |
 | Three.js (só na versão web) | autores do three.js | MIT | https://threejs.org | pacote npm |
@@ -50,4 +53,4 @@
 
 **Origem dos outros arquivos:** os kits do Kenney e do Kay Lousberg vieram de cópias em OpenGameArt e no GitHub, com o arquivo de licença CC0 junto quando havia. Nos sons marcados só como "autores em OpenGameArt" falta anotar o nome de quem fez e a página exata; a licença CC0 não exige crédito, mas isso deve ser completado antes de vender o jogo.
 
-O mapa, as plantas das casas e as cores são próprios. Paredes, telhados e cercas são montados no jogo com as texturas acima.
+O mapa, as plantas das casas, as cores, as tábuas, o baú, a lanterna, as pilhas e a caixa de pregos são próprios. Paredes, telhados e cercas são montados no jogo com as texturas acima.

@@ -37,30 +37,37 @@ const ITENS := {
 	garrafa = { nome = "Garrafa vazia", tipo = "material", peso = 0.1 },
 	madeira = { nome = "Madeira", tipo = "material", peso = 1.2 },
 	sucata = { nome = "Sucata de metal", tipo = "material", peso = 0.9 },
+	pregos = { nome = "Caixa de pregos", tipo = "material", peso = 0.3, usos = 10 },
+	lanterna = { nome = "Lanterna", tipo = "luz", peso = 0.4, usos = 100, nota = "Tecla L acende. Os Ocos veem a luz." },
+	pilha = { nome = "Pilhas", tipo = "pilha", peso = 0.1, nota = "Enchem a bateria da lanterna." },
 	mochila = { nome = "Mochila", tipo = "mochila", peso = 0.8, nota = "Aumenta em 6 kg o que se carrega." },
 }
 
-## perto: peças do mapa que precisam estar ao lado.
+## perto: peças do mapa que precisam estar ao lado. constroi: vai para o bloco livre à frente. pregos: quantos gasta. com: ferramenta necessária, que só se desgasta. barulho: raio em metros.
 const RECEITAS := [
 	{ id = "encher", nome = "Encher na torneira", usa = { garrafa = 1 }, faz = "agua_suja", perto = ["pia", "lavatorio", "banheira"], onde = "ao lado de uma pia ou banheira", segundos = 2 },
 	{ id = "ferver", nome = "Ferver a água", usa = { agua_suja = 1 }, faz = "agua", perto = ["fogueira", "fogao"], onde = "ao lado de um fogão ou fogueira", segundos = 5 },
 	{ id = "curativo", nome = "Fazer curativo", usa = { pano = 2 }, faz = "curativo", segundos = 3 },
 	{ id = "lanca", nome = "Montar lança", usa = { madeira = 1, faca = 1, pano = 1 }, faz = "lanca", segundos = 4 },
 	{ id = "serra", nome = "Montar taco com serra", usa = { madeira = 1, sucata = 2, pano = 1 }, faz = "serra", segundos = 5 },
+	{ id = "pregos", nome = "Fazer pregos", usa = { sucata = 1 }, com = "martelo", faz = "pregos", segundos = 4, barulho = 8 },
+	{ id = "cortar", nome = "Cortar madeira", usa = {}, com = "machado", faz = "madeira", perto = ["arvore"], onde = "ao lado de uma árvore", segundos = 6, barulho = 12 },
+	{ id = "bau", nome = "Construir um baú", usa = { madeira = 4 }, pregos = 4, com = "martelo", constroi = "bau", onde = "virado para um lugar livre", segundos = 6, barulho = 12 },
+	{ id = "fogueira", nome = "Fazer uma fogueira", usa = { madeira = 3 }, constroi = "fogueira", onde = "virado para um lugar livre", segundos = 5 },
 ]
 
 ## Quanto maior o número, mais comum. As chaves são o "tabela_de_saque" das peças no Tiled. vazio: chance de não ter nada.
 const SAQUE := {
-	cozinha = { vazio = 0.15, de = 1, ate = 4, itens = { feijao = 7, sardinha = 6, pao = 4, biscoito = 5, amendoim = 2, maca = 4, banana = 3, cenoura = 3, leite = 3, refrigerante = 4, agua = 6, garrafa = 4, faca = 2, frigideira = 2, rolo = 2, pano = 2 } },
-	quarto = { vazio = 0.3, de = 1, ate = 3, itens = { pano = 9, chocolate = 3, biscoito = 2, curativo = 2, mochila = 2, violao = 1.2, agua = 2, taco = 0.6 } },
-	sala = { vazio = 0.35, de = 1, ate = 2, itens = { biscoito = 4, chocolate = 4, refrigerante = 4, pano = 4, violao = 1.5, garrafa = 2, taco = 0.6 } },
+	cozinha = { vazio = 0.15, de = 1, ate = 4, itens = { feijao = 7, sardinha = 6, pao = 4, biscoito = 5, amendoim = 2, maca = 4, banana = 3, cenoura = 3, leite = 3, refrigerante = 4, agua = 6, garrafa = 4, faca = 2, frigideira = 2, rolo = 2, pano = 2, pilha = 1 } },
+	quarto = { vazio = 0.3, de = 1, ate = 3, itens = { pano = 9, chocolate = 3, biscoito = 2, curativo = 2, mochila = 2, violao = 1.2, agua = 2, taco = 0.6, lanterna = 1.4, pilha = 2 } },
+	sala = { vazio = 0.35, de = 1, ate = 2, itens = { biscoito = 4, chocolate = 4, refrigerante = 4, pano = 4, violao = 1.5, garrafa = 2, taco = 0.6, lanterna = 1, pilha = 2 } },
 	banheiro = { vazio = 0.2, de = 1, ate = 3, itens = { curativo = 7, pano = 6, kit = 1.5, garrafa = 2 } },
 	lavanderia = { vazio = 0.25, de = 1, ate = 3, itens = { pano = 10, garrafa = 3, martelo = 1 } },
-	galpao = { vazio = 0.25, de = 1, ate = 3, itens = { madeira = 6, sucata = 6, pano = 3, martelo = 1.5, enxada = 1.2, pa = 1.2, garrafa = 3, feijao = 2, agua = 1.5 } },
-	ferramentas = { vazio = 0, de = 2, ate = 4, itens = { martelo = 4, sucata = 6, madeira = 5, pa = 2, enxada = 2, machado = 1.2, pano = 3, serra = 0.6 } },
+	galpao = { vazio = 0.2, de = 1, ate = 3, itens = { madeira = 9, pregos = 3.5, sucata = 6, pano = 3, martelo = 1.5, enxada = 1.2, pa = 1.2, garrafa = 3, feijao = 2, agua = 1.5 } },
+	ferramentas = { vazio = 0, de = 2, ate = 4, itens = { martelo = 4, sucata = 6, madeira = 5, pa = 2, enxada = 2, machado = 1.2, pano = 3, serra = 0.6, pregos = 6, lanterna = 1.5 } },
 	lenha = { vazio = 0, de = 2, ate = 4, itens = { madeira = 10, machado = 1, cogumelo = 2 } },
-	acampamento = { vazio = 0, de = 3, ate = 5, itens = { agua = 5, feijao = 5, sardinha = 4, chocolate = 3, curativo = 3, mochila = 2.5, faca = 2.5, machado = 1.5, kit = 1 } },
-	carro = { vazio = 0.35, de = 1, ate = 3, itens = { agua = 4, refrigerante = 4, biscoito = 4, pano = 4, kit = 1.5, sucata = 4, martelo = 1.5, taco = 1, mochila = 1 } },
+	acampamento = { vazio = 0, de = 3, ate = 5, itens = { agua = 5, feijao = 5, sardinha = 4, chocolate = 3, curativo = 3, mochila = 2.5, faca = 2.5, machado = 1.5, kit = 1, lanterna = 3, pilha = 2 } },
+	carro = { vazio = 0.35, de = 1, ate = 3, itens = { agua = 4, refrigerante = 4, biscoito = 4, pano = 4, kit = 1.5, sucata = 4, martelo = 1.5, taco = 1, mochila = 1, lanterna = 1.5, pilha = 1.5 } },
 	lixo = { vazio = 0.3, de = 1, ate = 3, itens = { garrafa = 9, sucata = 6, pano = 4, sardinha = 2, madeira = 3 } },
 	bolsos = { vazio = 0.7, de = 1, ate = 1, itens = { pano = 6, biscoito = 3, chocolate = 2, garrafa = 2, curativo = 1.5, faca = 0.8, sucata = 2 } },
 }
@@ -68,13 +75,14 @@ const SAQUE := {
 ## O que cada um traz no bolso ao entrar no mundo.
 const COMECO := {
 	dandara = ["agua", "biscoito", "curativo", "curativo"],
-	tonho = ["agua", "biscoito", "martelo"],
+	tonho = ["agua", "biscoito", "martelo", "pregos"],
 	jade = ["agua", "chocolate", "mochila"],
-	caio = ["agua", "biscoito", "sucata", "faca"],
+	caio = ["agua", "biscoito", "faca", "lanterna"],
 }
 
 
 const NOME_MOVEL := {
+	bau = "Baú",
 	caixa = "Caixa",
 	criado = "Criado-mudo",
 	armario = "Armário",
@@ -105,6 +113,28 @@ class Recipiente:
 	var tipo: String
 	var tabela: String
 	var blocos := PackedInt32Array()
+
+static func novo_bau(bloco: int, largura: int) -> Recipiente:
+	var r := Recipiente.new()
+	r.bloco = bloco
+	r.x = bloco % largura
+	r.z = bloco / largura
+	r.tipo = "bau"
+	r.blocos.append(bloco)
+	return r
+
+## Bloco livre à frente de quem quer construir, ou -1. Não vale na água nem ao lado de porta, para ninguém ficar preso.
+static func lugar_para_construir(m: Mapa, x: float, z: float, direcao: float) -> int:
+	for d: float in [0.9, 1.3]:
+		var bx := floori(x + sin(direcao) * d)
+		var bz := floori(z + cos(direcao) * d)
+		if (bx == floori(x) and bz == floori(z)) or m.bloco_solido(bx, bz) or m.tipo("moveis", bx, bz) or m.tipo("natureza", bx, bz) or m.tipo("paredes", bx, bz) or m.tipo("chao", bx, bz) == "agua":
+			continue
+		if [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(v: Vector2i) -> bool: return m.tipo("paredes", bx + v.x, bz + v.y) == "porta"):
+			continue
+		if m.visao_livre(x, z, bx + 0.5, bz + 0.5):
+			return bz * m.largura + bx
+	return -1
 
 static func sortear(tabela: String, sorte: Callable = randf) -> Array[String]:
 	var r: Array[String] = []
@@ -200,7 +230,7 @@ static func recipiente_perto(m: Mapa, lista: Array[Recipiente], x: float, z: flo
 static func perto_de_peca(m: Mapa, tipos: Array, x: float, z: float) -> bool:
 	for bz in range(floori(z) - 2, floori(z) + 3):
 		for bx in range(floori(x) - 2, floori(x) + 3):
-			if m.tipo("moveis", bx, bz) in tipos and alcanca_movel(m, PackedInt32Array([bz * m.largura + bx]), x, z) != Vector2.INF:
+			if (m.tipo("moveis", bx, bz) in tipos or m.tipo("natureza", bx, bz) in tipos) and alcanca_movel(m, PackedInt32Array([bz * m.largura + bx]), x, z) != Vector2.INF:
 				return true
 	return false
 

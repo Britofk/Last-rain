@@ -45,9 +45,13 @@ class Controle:
 	var cura := 0
 	## Tiques de enjoo pela água suja.
 	var doente := 0
+	## De quem é o personagem, para devolver a quem volta outro dia.
+	var dono := ""
 	## O que está fazendo parado; andar, brigar ou apanhar interrompe.
 	var pronto := Callable()
 	var tarefa_fim := 0
+	## Raio do barulho que a tarefa faz a cada segundo.
+	var batuque := 0.0
 	func ocupado() -> bool:
 		return salto != null or travessia != null or esquiva != null
 
@@ -62,6 +66,23 @@ var controles := {}
 var bolsos := {}
 var _lista_moveis: Array[Movel] = []
 var _vidas := {}
+## Bloco -> vida de cada tábua, da primeira à última pregada.
+var _tabuas := {}
+## Tudo o que os Ocos podem derrubar: portas, janelas e construções.
+var _quebraveis := {}
+## Personagens de quem saiu, à espera: dono -> { jogador, controle }.
+var ausentes := {}
+## Alguém já jogou aqui? Mundo sem ninguém não vale a pena guardar.
+var habitado := false
+## Hora exata; o estado leva só os minutos inteiros.
+var minutos: float = Regras.RELOGIO.comeca
+var _chuva := 0.0
+var _chuva_alvo := 0.0
+## Quando o tempo muda, em minutos.
+var _muda_em := 0.0
+var _hora_da_horda := -1
+var _luzes: Array[Vector2] = []
+var _fogueiras: Array[Vector2] = []
 var _saque := {}
 var _proximo_item := 0
 var _proximo_jogador := 1
@@ -74,19 +95,25 @@ func _init(m: Mapa = null) -> void:
 		_saque[r.bloco] = r
 	for o in _lista_moveis:
 		moveis[o.bloco] = o
+		_quebraveis[o.bloco] = o
 		var e := Estado.Objeto.new()
 		if o.tipo == "porta" and _entre_comodos(o):
 			e.estado = Regras.PORTA.aberta # portas entre cômodos começam abertas
 		estado.objetos[o.bloco] = e
 		_vidas[o.bloco] = Regras.VIDA_OBJETO[o.tipo]
 		o.aplicar(terreno, e.estado)
-	enxame = Enxame.new(terreno, moveis)
+	enxame = Enxame.new(terreno, _quebraveis)
 	enxame.criar = _criar_oco
 	enxame.remover = _remover_oco
 	enxame.morder = _ferir
 	enxame.bater = _bater
 	enxame.morreu = _oco_morreu
 	enxame.povoar()
+	_muda_em = minutos + randf_range(3, 7) * 60
+	for i in mapa.camadas.moveis.size():
+		var tipo := mapa.tipo("moveis", i % mapa.largura, i / mapa.largura)
+		if tipo in ["poste", "fogueira"]:
+			(_luzes if tipo == "poste" else _fogueiras).append(Vector2(i % mapa.largura + 0.5, i / mapa.largura + 0.5))
 
 func _entre_comodos(o: Movel) -> bool:
 	for z in mapa.zonas:
@@ -113,24 +140,74 @@ func _oco_morreu(id: String, x: float, z: float) -> void:
 # ---------- entrada e saída ----------
 
 ## Devolve o número do jogador, ou uma frase dizendo por que não entrou ("!" na frente).
-func entrar(nome: Variant, id_personagem: Variant) -> String:
+## "dono" identifica a pessoa entre um dia e outro: quem já tem personagem guardado volta com ele.
+func entrar(nome: Variant, id_personagem: Variant, dono := "") -> String:
+	if not dono:
+		dono = dono_de(nome)
+	for c: Controle in controles.values():
+		if dono and c.dono == dono:
+			var id: String = controles.find_key(c)
+			if not estado.jogadores[id].conectado: # o jogo dele fechou e abriu de novo
+				voltou(id)
+				return id
+			return "!Já há alguém com esse nome neste mundo. Escolha outro nome."
+	if ausentes.has(dono) and estado.jogadores.size() < Regras.MAX_JOGADORES:
+		return _acordar(nome, dono)
 	var p := Regras.personagem(id_personagem)
 	if p.is_empty():
 		return "!Escolha um personagem."
 	if estado.jogadores.size() >= Regras.MAX_JOGADORES:
 		return "!Este mundo já tem quatro jogadores."
 	if p.id in ocupados():
-		return "!%s já está em uso ou morreu neste mundo." % p.nome
+		return "!%s já é de outra pessoa ou morreu neste mundo." % p.nome
 	var j := Estado.Jogador.new()
 	j.nome = _limpar_nome(nome)
 	if j.nome == "":
 		j.nome = p.nome
+		dono = p.nome.to_lower()
 	_vestir(j, p)
 	var id := str(_proximo_jogador)
 	_proximo_jogador += 1
 	estado.jogadores[id] = j
-	controles[id] = _novo_controle(p)
+	habitado = true
+	controles[id] = _novo_controle(p, dono)
 	return id
+
+static func dono_de(nome: Variant) -> String:
+	return _limpar_nome(nome).to_lower()
+
+## Devolve o personagem guardado, do jeito e no lugar em que ficou.
+func _acordar(nome: Variant, dono: String) -> String:
+	var f: Dictionary = ausentes[dono]
+	ausentes.erase(dono)
+	var j: Estado.Jogador = Estado.de_ficha(Estado.Jogador.new(), f.jogador)
+	var c := _novo_controle(Regras.personagem(j.personagem), dono)
+	for campo: String in CONTROLE_GUARDADO:
+		c.set(campo, f.controle.get(campo, c.get(campo)))
+	j.nome = _limpar_nome(nome) if _limpar_nome(nome) else j.nome
+	j.conectado = true
+	if not terreno.cabe(j.x, j.z):
+		var l := _lugar_livre()
+		j.x = l.x
+		j.z = l.y
+	var id := str(_proximo_jogador)
+	_proximo_jogador += 1
+	estado.jogadores[id] = j
+	habitado = true
+	controles[id] = c
+	return id
+
+const CONTROLE_GUARDADO := ["folego", "comida", "agua", "cura", "doente", "sangra", "cansado"]
+
+func _ficha(j: Estado.Jogador, c: Controle) -> Dictionary:
+	var f := { jogador = Estado.em_ficha(j), controle = {} }
+	for campo: String in CONTROLE_GUARDADO:
+		f.controle[campo] = c.get(campo)
+	f.jogador.merge({ y = 0.0, acao = Regras.Acao.PARADO, tarefa = 0, escondido = false }, true)
+	if c.travessia: # no meio da cerca: vale o outro lado
+		f.jogador.x = c.travessia.x1
+		f.jogador.z = c.travessia.z1
+	return f
 
 static func _limpar_nome(n: Variant) -> String:
 	if not n is String:
@@ -141,8 +218,9 @@ static func _limpar_nome(n: Variant) -> String:
 			r += c
 	return r.strip_edges().substr(0, Regras.MAX_NOME)
 
-func _novo_controle(p: Dictionary) -> Controle:
+func _novo_controle(p: Dictionary, dono: String) -> Controle:
 	var c := Controle.new()
+	c.dono = dono
 	c.personagem = p
 	c.tick = estado.tick
 	return c
@@ -158,19 +236,24 @@ func voltou(id: String) -> void:
 	if estado.jogadores.has(id):
 		estado.jogadores[id].conectado = true
 
-## Quem sai deixa as coisas no mundo.
+## O personagem de quem sai fica guardado, com o que carrega.
 func sair(id: String) -> void:
 	var j: Estado.Jogador = estado.jogadores.get(id)
 	if not j:
 		return
-	for k: String in j.itens:
-		_derrubar(j.itens[k], j.x, j.z, k)
+	if j.vida:
+		ausentes[controles[id].dono] = _ficha(j, controles[id])
+	elif not j.virou:
+		_levantar(j)
 	estado.jogadores.erase(id)
 	controles.erase(id)
 
-## Personagens em uso ou mortos.
-func ocupados() -> Array:
+## Personagens em uso, guardados para quem saiu ou mortos. "dono": quem pergunta; o dele não conta.
+func ocupados(dono := "") -> Array:
 	var r := estado.mortos.duplicate()
+	for d: String in ausentes:
+		if d != dono:
+			r.append(ausentes[d].jogador.personagem)
 	for j: Estado.Jogador in estado.jogadores.values():
 		if j.vida and not j.personagem in r:
 			r.append(j.personagem)
@@ -197,6 +280,7 @@ func _vestir(j: Estado.Jogador, p: Dictionary) -> void:
 	j.itens.clear()
 	j.mao = ""
 	j.tarefa = 0
+	j.luz = false
 	for t: String in Itens.COMECO[p.id]:
 		j.itens[_chave()] = Estado.novo_item(t)
 
@@ -215,7 +299,7 @@ func _lugar_livre() -> Vector2:
 
 # ---------- pedidos dos jogadores ----------
 
-const PEDIDOS := ["mover", "pular", "esquivar", "atacar", "interagir", "vasculhar", "pegar", "largar", "usar", "fabricar", "renascer"]
+const PEDIDOS := ["mover", "pular", "esquivar", "atacar", "interagir", "vasculhar", "pegar", "largar", "usar", "fabricar", "renascer", "pregar", "despregar", "lanterna"]
 
 ## Tudo o que vem de um jogador passa por aqui. Nada em "dados" é confiável.
 func receber(id: String, pedido: String, dados: Variant = null) -> void:
@@ -306,7 +390,7 @@ func _pedido_interagir(_id: String, j: Estado.Jogador, c: Controle, dados: Dicti
 	if not o:
 		return
 	var e: Estado.Objeto = estado.objetos[o.bloco]
-	if e.estado > Regras.PORTA.aberta: # arrombada ou quebrada não fecha mais
+	if o.tabuas or e.estado > Regras.PORTA.aberta: # arrombada ou quebrada não fecha mais
 		return
 	if e.estado == Regras.PORTA.aberta and o.tipo == "porta" and not _liberar(o):
 		return
@@ -391,6 +475,13 @@ func _pedido_usar(_id: String, j: Estado.Jogador, c: Controle, dados: Dictionary
 		"cura":
 			if j.vida < j.vida_maxima or c.sangra: # não gasta curativo à toa
 				_comecar(j, c, Regras.Tarefa.CURAR, Regras.DEMORA.curar * c.personagem.tratamento, _usou.bind(j, c, id, i))
+		"luz": j.luz = not j.luz and i.usos > 0
+		"pilha":
+			var l := _lanterna(j)
+			if l and l.usos < Itens.usos("lanterna"):
+				l.usos = Itens.usos("lanterna")
+				_tirar(j, id)
+				j.gestos = (j.gestos + 1) & 255
 
 func _usou(j: Estado.Jogador, c: Controle, id: String, i: Estado.Item) -> void:
 	if j.itens.get(id) != i:
@@ -412,31 +503,158 @@ func _usou(j: Estado.Jogador, c: Controle, id: String, i: Estado.Item) -> void:
 
 func _pedido_fabricar(_id: String, j: Estado.Jogador, c: Controle, dados: Dictionary) -> void:
 	for r: Dictionary in Itens.RECEITAS:
-		if dados.get("receita") is String and r.id == dados.receita and _livre(j, c) and not _separar(j, r).is_empty():
-			_comecar(j, c, Regras.Tarefa.FABRICAR, r.segundos, _fabricou.bind(j, r))
+		if dados.get("receita") is String and r.id == dados.receita and _livre(j, c) and _separar(j, r) != null and (not r.has("constroi") or _lugar_vago(j) >= 0):
+			_comecar(j, c, Regras.Tarefa.CONSTRUIR if r.has("constroi") else Regras.Tarefa.FABRICAR, r.segundos / (c.personagem.get("constroi", 1.0) if r.has("constroi") else 1.0), _fabricou.bind(j, r), r.get("barulho", 0.0))
 
 func _fabricou(j: Estado.Jogador, r: Dictionary) -> void:
-	var gasta := _separar(j, r)
-	if gasta.is_empty():
+	var gasta: Variant = _separar(j, r)
+	if gasta == null:
 		return
-	for id in gasta:
+	if r.has("constroi"):
+		var bloco := _lugar_vago(j)
+		if bloco < 0:
+			return
+		_erguer(bloco, r.constroi)
+		for i in int(r.get("pregos", 0)):
+			_gastar_item(j, _com(j, "pregos"))
+	for id: String in gasta:
 		_tirar(j, id)
-	if _aguenta(j, r.faz):
-		j.itens[_chave()] = Estado.novo_item(r.faz)
-	else:
-		_derrubar(Estado.novo_item(r.faz), j.x, j.z, "", Vector2(j.x, j.z))
+	if r.has("com"):
+		_gastar_item(j, _com(j, r.com))
+	if r.has("faz"):
+		_receber_item(j, r.faz)
 
 func _pedido_renascer(id: String, j: Estado.Jogador, _c: Controle, dados: Dictionary) -> void:
 	var p := Regras.personagem(dados.get("personagem"))
 	if p.is_empty() or not j.virou or p.id in ocupados():
 		return
 	_vestir(j, p)
-	controles[id] = _novo_controle(p)
+	controles[id] = _novo_controle(p, controles[id].dono)
+
+## Bloco à frente onde cabe uma construção, sem ninguém em cima; ou -1.
+func _lugar_vago(j: Estado.Jogador) -> int:
+	var bloco := Itens.lugar_para_construir(terreno, j.x, j.z, j.direcao)
+	var meio := Vector2(bloco % mapa.largura + 0.5, bloco / mapa.largura + 0.5)
+	if bloco < 0 or enxame.ocupa(meio.x, meio.y, 0.9) or estado.jogadores.values().any(func(k: Estado.Jogador) -> bool: return not k.virou and maxf(absf(k.x - meio.x), absf(k.z - meio.y)) < 0.5 + Regras.RAIO_CORPO):
+		return -1
+	return bloco
+
+func _erguer(bloco: int, tipo: String) -> void:
+	var e := Estado.Construcao.new()
+	e.tipo = tipo
+	estado.construcoes[bloco] = e
+	_vidas[bloco] = Regras.VIDA_OBJETO[tipo]
+	_montar_construcao(bloco)
+	if tipo == "bau":
+		estado.recipientes[bloco] = Estado.Recipiente.new()
+
+## O que não vai no estado: colisão, luz e alcance.
+func _montar_construcao(bloco: int) -> void:
+	var tipo: String = estado.construcoes[bloco].tipo
+	var o := Movel.new()
+	o.bloco = bloco
+	o.x = bloco % mapa.largura
+	o.z = bloco / mapa.largura
+	o.tipo = tipo
+	_quebraveis[bloco] = o
+	terreno.construir(bloco, tipo)
+	if tipo == "bau":
+		_saque[bloco] = Itens.novo_bau(bloco, mapa.largura)
+	else:
+		_fogueiras.append(o.centro())
+	enxame.terreno_mudou()
+
+## Desmonta ou quebra. O que havia dentro fica no chão.
+func _demolir(bloco: int) -> void:
+	var o: Movel = _quebraveis[bloco]
+	terreno.demolir(bloco)
+	_quebraveis.erase(bloco)
+	_vidas.erase(bloco)
+	_saque.erase(bloco)
+	_fogueiras.erase(o.centro())
+	estado.construcoes.erase(bloco)
+	if estado.recipientes.has(bloco):
+		var r: Estado.Recipiente = estado.recipientes[bloco]
+		estado.recipientes.erase(bloco)
+		for id: String in r.itens:
+			_derrubar(r.itens[id], o.x + 0.5, o.z + 0.5, id)
+	enxame.terreno_mudou()
+
+## Prega uma tábua na porta ou janela: gasta madeira e pregos, e precisa de martelo.
+func _pedido_pregar(_id: String, j: Estado.Jogador, c: Controle, dados: Dictionary) -> void:
+	var o := _ao_lado(j, c, dados)
+	if o and _pode_pregar(j, o):
+		_comecar(j, c, Regras.Tarefa.PREGAR, Regras.DEMORA.pregar / c.personagem.get("constroi", 1.0), _pregou.bind(j, c, o), Regras.BARULHO.martelo)
+
+func _pregou(j: Estado.Jogador, c: Controle, o: Movel) -> void:
+	if not _pode_pregar(j, o) or not _liberar(o):
+		return
+	_tirar(j, _com(j, "madeira"))
+	for i in Regras.TABUAS.pregos:
+		_gastar_item(j, _com(j, "pregos"))
+	_tabuas.get_or_add(o.bloco, []).append(Regras.TABUAS.vida * c.personagem.get("constroi", 1.0))
+	_mudar(o, estado.objetos[o.bloco].estado)
+
+func _pode_pregar(j: Estado.Jogador, o: Movel) -> bool:
+	return o.aceita_tabua(estado.objetos[o.bloco].estado) and _com(j, "martelo") and _com(j, "madeira") and _pregos(j) >= Regras.TABUAS.pregos
+
+func _pregos(j: Estado.Jogador) -> int:
+	var n := 0
+	for i: Estado.Item in j.itens.values():
+		n += i.usos if i.tipo == "pregos" else 0
+	return n
+
+## Tira a última tábua. Se ela ainda presta, volta a ser madeira.
+func _pedido_despregar(_id: String, j: Estado.Jogador, c: Controle, dados: Dictionary) -> void:
+	var feita: Variant = dados.get("bloco")
+	if feita is int and estado.construcoes.has(feita):
+		if _livre(j, c) and Itens.alcanca_movel(terreno, PackedInt32Array([feita]), j.x, j.z) != Vector2.INF:
+			_comecar(j, c, Regras.Tarefa.DESPREGAR, Regras.DEMORA.despregar, _desmontou.bind(j, feita), Regras.BARULHO.porta)
+		return
+	var o := _ao_lado(j, c, dados)
+	if o and o.tabuas and _com(j, "martelo"):
+		_comecar(j, c, Regras.Tarefa.DESPREGAR, Regras.DEMORA.despregar, _despregou.bind(j, o), Regras.BARULHO.porta)
+
+func _desmontou(j: Estado.Jogador, bloco: int) -> void:
+	if estado.construcoes.has(bloco):
+		var volta := 2 if estado.construcoes[bloco].tipo == "bau" else 1
+		_demolir(bloco)
+		for i in volta:
+			_receber_item(j, "madeira")
+
+func _despregou(j: Estado.Jogador, o: Movel) -> void:
+	if not o.tabuas:
+		return
+	var vida: float = _tabuas[o.bloco].pop_back()
+	_mudar(o, estado.objetos[o.bloco].estado)
+	if vida >= Regras.TABUAS.vida / 2:
+		_receber_item(j, "madeira")
+
+## Porta ou janela do pedido, se a mão chega nela.
+func _ao_lado(j: Estado.Jogador, c: Controle, dados: Dictionary) -> Movel:
+	var o: Movel = moveis.get(dados.get("bloco"))
+	if not o or not _livre(j, c) or not o.alcanca(terreno, j.x, j.z):
+		return null
+	j.direcao = atan2(o.x + 0.5 - j.x, o.z + 0.5 - j.z)
+	return o
+
+func _pedido_lanterna(_id: String, j: Estado.Jogador, _c: Controle, _dados: Dictionary) -> void:
+	var l := _lanterna(j)
+	j.luz = j.vida > 0 and not j.luz and l != null and l.usos > 0
+
+## A lanterna com mais bateria.
+func _lanterna(j: Estado.Jogador) -> Estado.Item:
+	var r: Estado.Item = null
+	for i: Estado.Item in j.itens.values():
+		if i.tipo == "lanterna" and (not r or i.usos > r.usos):
+			r = i
+	return r
 
 # ---------- passo do mundo ----------
 
 func passo(dt := Regras.PASSO) -> void:
 	estado.tick += 1
+	_passo_tempo(dt)
 	var presas: Array[Enxame.Presa] = []
 	for id: String in estado.jogadores.keys():
 		var j: Estado.Jogador = estado.jogadores[id]
@@ -447,7 +665,41 @@ func passo(dt := Regras.PASSO) -> void:
 			_passo_jogador(id, j, c, dt, presas)
 		else:
 			_apodrecer(j, c)
+	_passo_horda(presas)
 	enxame.passo(dt, presas)
+
+## Relógio, chuva e o efeito dos dois sobre os Ocos.
+func _passo_tempo(dt: float) -> void:
+	minutos += Regras.MINUTOS_POR_SEGUNDO * dt
+	if minutos >= _muda_em:
+		_chuva_alvo = 0.0 if _chuva_alvo else randf_range(0.6, 1)
+		var horas: Array = Regras.CLIMA.chuva if _chuva_alvo else Regras.CLIMA.seco
+		_muda_em = minutos + randf_range(horas[0], horas[1]) * 60
+	_chuva = move_toward(_chuva, _chuva_alvo, dt / Regras.CLIMA.vira)
+	estado.minutos = int(minutos)
+	estado.chuva = roundi(_chuva * 100)
+	var noite := 1 - Regras.claridade(minutos)
+	enxame.velocidade = lerpf(1, Regras.NA_CHUVA.velocidade, _chuva) * lerpf(1, Regras.NA_NOITE.velocidade, noite)
+	enxame.ouvidos = lerpf(1, Regras.NA_CHUVA.ouvidos, _chuva) * lerpf(1, Regras.NA_NOITE.ouvidos, noite)
+	enxame.visao = lerpf(1, Regras.NA_NOITE.visao, noite)
+	enxame.bando = lerpf(0.4, Regras.NA_CHUVA.bando, _chuva)
+
+## Três vezes por noite, um bando vem na direção de alguém.
+func _passo_horda(presas: Array[Enxame.Presa]) -> void:
+	var h := int(Regras.hora(minutos))
+	if h == _hora_da_horda:
+		return
+	var primeira := _hora_da_horda < 0 # o mundo acabou de abrir
+	_hora_da_horda = h
+	if primeira or not h in Regras.HORDA.horas or presas.is_empty():
+		return
+	var p: Enxame.Presa = presas.pick_random()
+	enxame.horda(mini(Regras.HORDA.maximo, Regras.HORDA.comeca + Regras.HORDA.por_dia * (Regras.dia(minutos) - 1)), p.x, p.z, presas)
+
+## Perto de uma fogueira, ou de um poste enquanto há energia.
+func _iluminado(x: float, z: float) -> bool:
+	var perto := func(l: Vector2) -> bool: return l.distance_to(Vector2(x, z)) < Regras.LUZ.poste
+	return _fogueiras.any(perto) or (Regras.tem_energia(minutos) and _luzes.any(perto))
 
 func _passo_jogador(id: String, j: Estado.Jogador, c: Controle, dt: float, presas: Array[Enxame.Presa]) -> void:
 	var tick := estado.tick
@@ -460,6 +712,13 @@ func _passo_jogador(id: String, j: Estado.Jogador, c: Controle, dt: float, presa
 			var pronto := c.pronto
 			_parar(j, c)
 			pronto.call()
+		elif c.batuque and (tick - j.tarefa_em) % TPS == TPS / 2:
+			c.estalo = c.batuque
+	if j.luz:
+		var l := _lanterna(j)
+		if l and tick % roundi(Regras.LUZ.bateria * TPS) == 0:
+			l.usos -= 1
+		j.luz = l != null and l.usos > 0
 	var barulho := c.estalo
 	var gasto: float = -Regras.FOLEGO.parado
 	c.estalo = 0.0
@@ -528,6 +787,7 @@ func _passo_jogador(id: String, j: Estado.Jogador, c: Controle, dt: float, presa
 	p.x = j.x
 	p.z = j.z
 	p.y = j.y
+	p.iluminada = j.luz or _iluminado(j.x, j.z)
 	p.livre = c.esquiva != null and c.esquiva.t <= Regras.ESQUIVA.livre
 	p.barulho = barulho * c.personagem.barulho
 	p.visivel = Regras.VISIVEL.na_moita if j.escondido else Regras.VISIVEL.agachado if c.comando.agachar or moita else Regras.VISIVEL.em_pe
@@ -565,6 +825,7 @@ func _ferir(id: String, dano: int) -> void:
 	j.y = 0.0
 	j.escondido = false
 	j.sangrando = false
+	j.luz = false
 	c.salto = null
 	c.esquiva = null
 	c.sangra = 0
@@ -615,8 +876,10 @@ func _cada(segundos: float) -> bool:
 
 ## O corpo de quem morreu se levanta como Oco, com a mesma aparência e os mesmos itens.
 func _apodrecer(j: Estado.Jogador, c: Controle) -> void:
-	if j.virou or estado.tick - c.morreu_em < TIQUES_PARA_VIRAR:
-		return
+	if not j.virou and estado.tick - c.morreu_em >= TIQUES_PARA_VIRAR:
+		_levantar(j)
+
+func _levantar(j: Estado.Jogador) -> void:
 	j.virou = true
 	var id := enxame.por(Regras.Oco.COMUM, j.x, j.z, j.personagem)
 	bolsos[id] = j.itens.values()
@@ -636,7 +899,8 @@ func _gastar(c: Controle, quanto: float) -> void:
 func _livre(j: Estado.Jogador, c: Controle) -> bool:
 	return j.vida > 0 and not c.ocupado()
 
-func _comecar(j: Estado.Jogador, c: Controle, tarefa: int, segundos: float, pronto: Callable) -> void:
+func _comecar(j: Estado.Jogador, c: Controle, tarefa: int, segundos: float, pronto: Callable, batuque := 0.0) -> void:
+	c.batuque = batuque
 	c.comando = Movimento.comando(0, 0, false, c.comando.agachar)
 	c.pronto = pronto
 	j.tarefa = tarefa
@@ -661,18 +925,35 @@ func _aberto(j: Estado.Jogador, bloco: Variant) -> Estado.Recipiente:
 	var r: Itens.Recipiente = _saque.get(bloco)
 	return estado.recipientes.get(r.bloco) if r and Itens.alcanca_movel(terreno, r.blocos, j.x, j.z) != Vector2.INF else null
 
-## Chaves dos itens que a receita gasta (os mais usados primeiro), ou nada se falta algum ou o lugar não serve.
-func _separar(j: Estado.Jogador, receita: Dictionary) -> Array[String]:
+## Chaves dos itens que a receita gasta (os mais usados primeiro), ou null se falta algum ou o lugar não serve.
+func _separar(j: Estado.Jogador, receita: Dictionary) -> Variant:
 	var r: Array[String] = []
 	if receita.has("perto") and not Itens.perto_de_peca(terreno, receita.perto, j.x, j.z):
-		return r
+		return null
+	if (receita.has("com") and not _com(j, receita.com)) or _pregos(j) < receita.get("pregos", 0):
+		return null
 	for tipo: String in receita.usa:
 		var l := j.itens.keys().filter(func(k: String) -> bool: return j.itens[k].tipo == tipo)
 		if l.size() < receita.usa[tipo]:
-			return []
+			return null
 		l.sort_custom(func(a: String, b: String) -> bool: return j.itens[a].usos < j.itens[b].usos)
 		r.append_array(l.slice(0, receita.usa[tipo]))
 	return r
+
+## Chave do item mais gasto deste tipo, ou vazio.
+func _com(j: Estado.Jogador, tipo: String) -> String:
+	var r := ""
+	for k: String in j.itens:
+		if j.itens[k].tipo == tipo and (not r or j.itens[k].usos < j.itens[r].usos):
+			r = k
+	return r
+
+## Para a mochila ou, se pesar demais, para o chão.
+func _receber_item(j: Estado.Jogador, tipo: String) -> void:
+	if _aguenta(j, tipo):
+		j.itens[_chave()] = Estado.novo_item(tipo)
+	else:
+		_derrubar(Estado.novo_item(tipo), j.x, j.z, "", Vector2(j.x, j.z))
 
 func _tirar(j: Estado.Jogador, id: String) -> void:
 	j.itens.erase(id)
@@ -694,14 +975,18 @@ func _derrubar(i: Estado.Item, x: float, z: float, id := "", de := Vector2.INF) 
 		estado.chao.erase(estado.chao.keys()[0])
 
 func _desgastar(j: Estado.Jogador) -> void:
-	var i: Estado.Item = j.itens.get(j.mao)
-	if not i:
-		return
+	if j.itens.has(j.mao):
+		_gastar_item(j, j.mao)
+
+## Um uso a menos. No último, a arma quebra e o resto acaba.
+func _gastar_item(j: Estado.Jogador, id: String) -> void:
+	var i: Estado.Item = j.itens[id]
 	if i.usos > 1:
 		i.usos -= 1
 		return
-	_tirar(j, j.mao)
-	j.quebras = (j.quebras + 1) & 255
+	_tirar(j, id)
+	if not Itens.arma(i.tipo).is_empty():
+		j.quebras = (j.quebras + 1) & 255
 
 # ---------- portas e janelas ----------
 
@@ -724,14 +1009,34 @@ func _liberar(o: Movel) -> bool:
 	return true
 
 func _mudar(o: Movel, novo: int) -> void:
-	estado.objetos[o.bloco].estado = novo
-	o.aplicar(terreno, novo)
+	var e: Estado.Objeto = estado.objetos[o.bloco]
+	e.estado = novo
+	e.tabuas = _tabuas.get(o.bloco, []).size()
+	o.aplicar(terreno, novo, e.tabuas)
 	enxame.terreno_mudou()
 
-## Pancada em porta ou janela fechada, de jogador ou de Oco.
+## Pancada em porta ou janela fechada, de jogador ou de Oco. As tábuas aguentam primeiro.
 func _bater(bloco: int, dano: float) -> void:
+	if estado.construcoes.has(bloco):
+		_vidas[bloco] -= dano
+		estado.construcoes[bloco].batidas = (estado.construcoes[bloco].batidas + 1) & 255
+		if _vidas[bloco] <= 0:
+			_demolir(bloco)
+		enxame.barulho(bloco % mapa.largura + 0.5, bloco / mapa.largura + 0.5, Regras.BARULHO.batida)
+		return
 	var o: Movel = moveis.get(bloco)
-	if not o or estado.objetos[bloco].estado != 0:
+	if not o:
+		return
+	if o.tabuas:
+		var l: Array = _tabuas[bloco]
+		l[-1] -= dano
+		estado.objetos[bloco].batidas = (estado.objetos[bloco].batidas + 1) & 255
+		if l[-1] <= 0:
+			l.pop_back()
+			_mudar(o, estado.objetos[bloco].estado)
+		enxame.barulho(o.x + 0.5, o.z + 0.5, Regras.BARULHO.batida)
+		return
+	if estado.objetos[bloco].estado != 0:
 		return
 	_vidas[bloco] -= dano
 	var quebrou: bool = _vidas[bloco] <= 0
@@ -747,7 +1052,9 @@ func _quebrar(j: Estado.Jogador, forca: float) -> bool:
 	if not o or Regras.entre_angulos(atan2(o.x + 0.5 - j.x, o.z + 0.5 - j.z), j.direcao) > 1:
 		return false
 	var e: Estado.Objeto = estado.objetos[o.bloco]
-	if o.tipo == "janela" and e.estado == Regras.JANELA.quebrada:
+	if o.tabuas:
+		_bater(o.bloco, forca)
+	elif o.tipo == "janela" and e.estado == Regras.JANELA.quebrada:
 		_mudar(o, Regras.JANELA.limpa)
 		enxame.barulho(j.x, j.z, Regras.BARULHO.cacos)
 	elif e.estado == 0:
@@ -755,3 +1062,62 @@ func _quebrar(j: Estado.Jogador, forca: float) -> bool:
 	else:
 		return false
 	return true
+
+# ---------- salvar e restaurar ----------
+
+const VERSAO_SALVA := 1
+
+## Alguém morreu agora e ainda vai se levantar: espere para salvar.
+func alguem_caindo() -> bool:
+	return estado.jogadores.values().any(func(j: Estado.Jogador) -> bool: return not j.vida and not j.virou)
+
+## O mundo inteiro em dados simples. Quem está jogando vai como ausente: ao abrir de novo, cada um recebe o seu.
+func guardar() -> Dictionary:
+	for j: Estado.Jogador in estado.jogadores.values():
+		if not j.vida and not j.virou:
+			_levantar(j)
+	var fora := ausentes.duplicate()
+	for id: String in estado.jogadores:
+		if estado.jogadores[id].vida:
+			fora[controles[id].dono] = _ficha(estado.jogadores[id], controles[id])
+	var d := { versao = VERSAO_SALVA, minutos = minutos, chuva = _chuva, chuva_alvo = _chuva_alvo, muda_em = _muda_em, hora_da_horda = _hora_da_horda, mortos = estado.mortos.duplicate(), ausentes = fora.duplicate(true),
+		vidas = _vidas.duplicate(), tabuas = _tabuas.duplicate(true), proximo_item = _proximo_item, enxame = enxame.guardar(), bolsos = {} }
+	for id: String in bolsos:
+		d.bolsos[id] = bolsos[id].map(func(i: Estado.Item) -> Array: return [i.tipo, i.usos])
+	for nome: String in ["ocos", "objetos", "recipientes", "chao", "construcoes"]:
+		d[nome] = {}
+		for id: Variant in estado.get(nome):
+			d[nome][id] = Estado.em_ficha(estado.get(nome)[id])
+	return d
+
+## Troca este mundo recém-criado pelo que foi guardado.
+func restaurar(d: Dictionary) -> void:
+	minutos = d.minutos
+	_chuva = d.chuva
+	_chuva_alvo = d.chuva_alvo
+	_muda_em = d.muda_em
+	_hora_da_horda = d.hora_da_horda
+	_proximo_item = d.proximo_item
+	habitado = true
+	ausentes = d.ausentes.duplicate(true)
+	estado.mortos = d.mortos.duplicate()
+	for nome: String in ["ocos", "recipientes", "chao", "construcoes"]:
+		var em: Dictionary = estado.get(nome)
+		em.clear()
+		for id: Variant in d[nome]:
+			em[id] = Estado.de_ficha(Estado.COLECOES[nome].new(), d[nome][id])
+	for bloco: int in d.objetos: # o mapa pode ter mudado desde então
+		if not moveis.has(bloco):
+			continue
+		Estado.de_ficha(estado.objetos[bloco], d.objetos[bloco])
+		_vidas[bloco] = d.vidas[bloco]
+		if d.tabuas.has(bloco):
+			_tabuas[bloco] = d.tabuas[bloco].duplicate()
+		_mudar(moveis[bloco], estado.objetos[bloco].estado)
+	for bloco: int in estado.construcoes:
+		_vidas[bloco] = d.vidas[bloco]
+		_montar_construcao(bloco)
+	for id: String in d.bolsos:
+		bolsos[id] = d.bolsos[id].map(func(i: Array) -> Estado.Item: return Estado.novo_item(i[0], i[1]))
+	enxame.restaurar(d.enxame, estado.ocos)
+	_passo_tempo(0)

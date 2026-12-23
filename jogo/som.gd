@@ -8,6 +8,7 @@ const NIVEL := {
 	oco_geme = 0.22, oco_nota = 0.26, oco_ataca = 0.28, oco_dor = 0.22, oco_morre = 0.26, oco_grita = 0.4,
 	passo_grama = 0.3, passo_terra = 0.28, passo_rua = 0.28, passo_casa = 0.3, passo_moita = 0.34, pulo = 0.3, pouso = 0.34, queda = 0.4, apoio = 0.34, pano = 0.3, deslize = 0.42,
 	soco = 0.3, acerto = 0.45, mordida = 0.4, vidro = 0.6, cacos = 0.36, porta_abre = 0.36, porta_fecha = 0.4, janela = 0.3, batida = 0.42, arromba = 0.6, abre_movel = 0.3, pega = 0.2, garrafa = 0.24, come = 0.24, quebra_arma = 0.4, mata = 0.16, agua = 0.22,
+	chuva = 0.2, grilos = 0.1, trovao = 0.3, martelo = 0.36, lanterna = 0.2,
 }
 ## Mínimo de segundos entre duas vozes de Ocos do mesmo tipo, para um bando não virar gritaria.
 const RESPIRO := { oco_geme = 2.2, oco_nota = 1.5, oco_ataca = 0.7, oco_dor = 0.35 }
@@ -76,6 +77,9 @@ func alternar() -> void:
 
 func ouvir(x: float, z: float) -> void:
 	_ouvido = Vector2(x, z)
+
+func ouvido() -> Vector2:
+	return _ouvido
 
 ## "alcance": metros até sumir.
 func tocar(nome: String, onde: Vector2, vol := 1.0, alcance := 18.0, ritmo := 1.0, abafado := false) -> void:

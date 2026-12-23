@@ -99,7 +99,7 @@ void fragment() {
 #ifdef ALTA
 	if (cortada && !FRONT_FACING) { // miolo da parede
 		ALBEDO = vec3(0.0);
-		EMISSION = vec3(0.10, 0.085, 0.07);
+		EMISSION = vec3(0.10, 0.085, 0.07) * ceu_agora;
 	}
 #endif
 #ifdef OPACIDADE
