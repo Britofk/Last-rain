@@ -13,6 +13,8 @@ const BRANCO := Color("#f1eee6")
 const REBOCO := Color("#e6d9bf")
 const AZULEJO := Color("#c7dbd8")
 const BEIRA := 0.45
+## Acima desta altura, o que fica em volta da casa é teto.
+const COBERTURA := 1.9
 const SUBIDA := 0.5
 
 ## A partir de que parte da escada se vê o andar de cima e, na volta, até onde. A folga evita que ele pisque.
@@ -21,6 +23,7 @@ const SOME := 0.55
 
 ## { zona, tapa, no }: o telhado de cada zona e as outras zonas que ele encobre. "partes": as zonas que somem com ele, num prédio de várias.
 ## Com andar de cima: "andar", o nó dele; "de_cima", a zona; "nele", se o jogador o vê agora; "aberto", se é uma laje sem paredes nem teto.
+## "cobre", se houver: o teto da garagem e da varanda, que some para quem está no térreo da casa.
 var _telhados: Array[Dictionary] = []
 ## Grupo -> nó do andar de cima. Dentro dele valem as coordenadas do mapa, com a altura contada do piso.
 var andares := {}
@@ -78,6 +81,7 @@ func _predios(mapa: Mapa, interiores: Array, m: Material) -> void:
 		add_child(no)
 		var cima := Node3D.new()
 		no.add_child(cima)
+		var cobre: MeshInstance3D = null
 		for par: Array in [[no, nome], [no, nome + "_fora"], [cima, nome + "_cima"], [cima, nome + "_cor"]]:
 			if not modelos.has(par[1]):
 				continue
@@ -87,6 +91,13 @@ func _predios(mapa: Mapa, interiores: Array, m: Material) -> void:
 				var g := Geo.de_malha(i.mesh)
 				g.c.fill(Color(l.cor))
 				i.mesh = g.malha()
+			elif par[1].ends_with("_fora") and l.props.has("grupo") and not (andares.has(l.props.grupo) and _laje(l.props.grupo)):
+				var partidas := Geo.de_malha(i.mesh).partir(COBERTURA)
+				i.mesh = partidas[0].malha()
+				cobre = MeshInstance3D.new()
+				cobre.mesh = partidas[1].malha()
+				cobre.material_override = m
+				no.add_child(cobre)
 			i.material_override = m
 			par[0].add_child(i)
 		if l.props.has("grupo"):
@@ -94,11 +105,15 @@ func _predios(mapa: Mapa, interiores: Array, m: Material) -> void:
 			var tudo := Rect2(partes[0].x, partes[0].z, partes[0].largura, partes[0].fundo)
 			for p: Dictionary in partes:
 				tudo = tudo.merge(Rect2(p.x, p.z, p.largura, p.fundo))
-			var t := { zona = { nome = l.nome, tipo = "interior", x = tudo.position.x, z = tudo.position.y, largura = tudo.size.x, fundo = tudo.size.y }, partes = partes, tapa = [], no = cima }
+			var t := { zona = { nome = l.nome, tipo = "interior", x = tudo.position.x, z = tudo.position.y, largura = tudo.size.x, fundo = tudo.size.y }, partes = partes, tapa = [], no = cima, cobre = cobre }
 			if andares.has(l.props.grupo):
 				var de_cima: Dictionary = mapa.zonas.filter(func(z: Dictionary) -> bool: return z.tipo == "interior" and mapa.andar(z.z) and z.props.grupo == l.props.grupo)[0]
 				t.merge({ andar = andares[l.props.grupo], de_cima = de_cima, nele = false, aberto = de_cima.props.has("aberto") })
 			_telhados.append(t)
+
+## O andar de cima deste grupo é uma laje aberta?
+func _laje(grupo: Variant) -> bool:
+	return _mapa.zonas.any(func(z: Dictionary) -> bool: return z.tipo == "interior" and _mapa.andar(z.z) and z.props.get("grupo") == grupo and z.props.has("aberto"))
 
 func _cobrir(zona: Dictionary, tapa: Array, partes: Array) -> void:
 	var no := Node3D.new()
@@ -146,6 +161,8 @@ func atualizar(x: float, z: float) -> Dictionary:
 				dentro = dentro and not t.nele
 			else:
 				t.andar.visible = t.nele
+		if t.get("cobre"):
+			t.cobre.visible = not dentro or t.get("nele", false)
 		if dentro and t.zona.tipo == "interior":
 			casa = t.zona
 	return { casa = casa, piso = piso }

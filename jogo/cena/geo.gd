@@ -58,6 +58,17 @@ func recuar_marca(quanto: float) -> Geo:
 		uv[i].y -= quanto
 	return self
 
+## Separa os triângulos: [o resto, os que ficam inteiros acima de y]. Só posição, normal e cor.
+func partir(y: float) -> Array[Geo]:
+	var r: Array[Geo] = [Geo.new(), Geo.new()]
+	for i in range(0, v.size(), 3):
+		var g := r[1 if minf(v[i].y, minf(v[i + 1].y, v[i + 2].y)) > y else 0]
+		for k in range(i, i + 3):
+			g.v.append(v[k])
+			g.n.append(n[k])
+			g.c.append(c[k])
+	return r
+
 func malha() -> ArrayMesh:
 	var m := ArrayMesh.new()
 	if v.is_empty():
