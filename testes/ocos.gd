@@ -185,3 +185,31 @@ func teste_trinta_perseguindo_cabem_no_tempo() -> void:
 	t.ok(media < 12)
 	for c: Estado.Oco in corpos.values():
 		t.ok(c.acao == Regras.Acao.TRANSPOR or m.cabe(c.x, c.z))
+
+## Persegue quem está em "ate" até morder. Devolve em quantos passos, ou -1.
+func cacar(de: Vector2, ate: Vector2, passos := 900) -> int:
+	e.mentes.clear(); mordidas.clear()
+	e.por(0, de.x, de.y)
+	for i in passos:
+		rodar(1, presa(ate.x, ate.y, 99))
+		if mordidas:
+			return i
+	return -1
+
+## Entre a parede da casa e a cerca vizinha há frestas de 20 cm em que nenhum caminho chega: não se pula para lá,
+## e um Oco de mundo antigo que esteja numa delas sai por cima da cerca, não pela parede.
+func teste_fresta_atras_da_cerca() -> void:
+	preparar(D.desenho([".........", "..###=...", "....#=...", "....#=...", "..###=...", ".........", "........."]))
+	for z: float in [1.9, 2.0, 2.05, 2.95, 3.0, 4.0]:
+		t.ok(Movimento.achar_travessia(m, 6.2, z, -1, 0) == null, "pulou para a fresta em %.2f" % z)
+		for x: float in [4.9, 4.95, 5.05]:
+			t.ok(cacar(Vector2(x, z), Vector2(8, 3), 120) >= 0, "preso em %.2f, %.2f" % [x, z])
+	t.ok(Movimento.achar_travessia(m, 4.95, 2.0, 1, 0) != null, "um jogador de mundo antigo sai dela pulando")
+	t.ok(m.cabe(6.0, 2.0) and m.cabe(5.95, 2.0) and m.cabe(4.0, 3.0) and m.cabe(5.0, 5.0), "encostado na cerca ou na parede continua cabendo")
+
+## Quem ficou dentro de uma cerca, onde o corpo não cabe, sai dela.
+func teste_sai_de_dentro_da_cerca() -> void:
+	preparar(D.desenho([".......", ".......", "..===..", ".......", "......."]))
+	for de: Vector2 in [Vector2(3, 2.5), Vector2(3.9, 2.5), Vector2(2.5, 2.3), Vector2(4.4, 2.8)]:
+		for ate: Vector2 in [Vector2(3, 0.5), Vector2(3, 4.5)]:
+			t.ok(not m.cabe(de.x, de.y) and cacar(de, ate) >= 0, "preso em %s" % de)

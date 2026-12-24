@@ -331,7 +331,17 @@ func cabe(x: float, z: float, raio := Regras.RAIO_CORPO) -> bool:
 				return false
 			if solido[i] and not (fina[i] and not _toca_fina(bx, bz, x, z, raio)):
 				return false
-	return true
+	return not solido[floori(z) * largura + floori(x)] or raio < Regras.RAIO_CORPO or not _numa_fresta(x, z)
+
+## Entre uma parede e a cerca vizinha sobra uma fresta de 20 cm sem nenhum bloco livre ao lado: nenhum caminho chega ali,
+## então ninguém pode pular para lá e ficar a salvo. Só para pontos num bloco ocupado.
+func _numa_fresta(x: float, z: float) -> bool:
+	var bx := floori(x)
+	var bz := floori(z)
+	if not bloco_solido(bx + (1 if x > bx + 0.5 else -1), bz) or not bloco_solido(bx, bz + (1 if z > bz + 0.5 else -1)):
+		return false
+	var b := bloco_livre(x, z)
+	return bloco_solido(b.x, b.y)
 
 ## Um corpo deste raio consegue ir em linha reta de um ponto ao outro?
 func linha_livre(x0: float, z0: float, x1: float, z1: float, raio := Regras.RAIO_CORPO) -> bool:

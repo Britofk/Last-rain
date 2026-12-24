@@ -182,3 +182,105 @@ func teste_porta_atualiza_caminhos() -> void:
 	c._calcular_custos()
 	t.ok(mudou > 10, "alguma porta mudou o caminho")
 	t.ok(aos_poucos == c._custos, "igual ao mapa refeito por inteiro")
+
+## Cada parede só muda o que cabe a 0,1, 0,3, 0,5, 0,7 e 0,9 m do começo do bloco: um ponto entre cada par desses vale por todos.
+const AMOSTRAS := [0.05, 0.2, 0.4, 0.6, 0.8, 0.95]
+
+func _amostra(m: Mapa, x: float, z: float) -> int:
+	var k := [x, z].map(func(v: float) -> int: return floori(v) * 6 + [0.1, 0.3, 0.5, 0.7, 0.9, 1.0].find_custom(func(f: float) -> bool: return v - floorf(v) < f - 1e-6))
+	return k[1] * m.largura * 6 + k[0]
+
+func _ponto(m: Mapa, s: int) -> Vector2:
+	var l := m.largura * 6
+	return Vector2(s % l / 6 + AMOSTRAS[s % 6], s / l / 6 + AMOSTRAS[s / l % 6])
+
+## Todo ponto a que um jogador chega, andando ou passando por cima de cercas e janelas, nos dois andares.
+## "folgado": blocos sem nada em volta, onde o corpo sempre cabe.
+func _onde_se_anda(m: Mapa, inicio: Vector2, folgado: PackedByteArray) -> PackedInt32Array:
+	var l := m.largura * 6
+	var visto := PackedByteArray()
+	visto.resize(l * m.fundo * 6)
+	var fila := PackedInt32Array([_amostra(m, inicio.x, inicio.y)])
+	visto[fila[0]] = 1
+	var n := 0
+	while n < fila.size():
+		var s := fila[n]
+		n += 1
+		var b := s / l / 6 * m.largura + s % l / 6
+		var p := _ponto(m, s)
+		for d: int in [1, -1, l, -l]:
+			var k := s + d
+			if visto[k]:
+				continue
+			if not folgado[k / l / 6 * m.largura + k % l / 6]:
+				var q := _ponto(m, k)
+				var sobe := int(m.troca_de_andar(p.x, p.y, q.x, q.y))
+				k += sobe * 6 * l
+				if visto[k] or not m.cabe(q.x, q.y + sobe):
+					continue
+			visto[k] = 1
+			fila.append(k)
+		if folgado[b] or m.junto_da_escada(p.x, p.y):
+			continue
+		for d: Vector2i in Mapa.SOBE.slice(1):
+			if not m.pulavel[b] and not m.pulavel[b + d.x + d.y * m.largura]:
+				continue
+			var v := Movimento.achar_travessia(m, p.x, p.y, d.x, d.y)
+			if v and not m.junto_da_escada(v.x1, v.z1):
+				var k := _amostra(m, v.x1 - d.x * 0.01, v.z1 - d.y * 0.01) # cai bem na divisa entre duas amostras
+				if not visto[k]:
+					visto[k] = 1
+					fila.append(k)
+	return fila
+
+## Nenhum lugar seguro: onde quer que um jogador se meta, um Oco vindo de fora o morde, e um Oco que esteja ali sai atrás de quem está fora.
+## Em bloco livre com o meio dele à vista, o caminho por blocos já garante isso; os outros pontos são perseguidos de verdade.
+func teste_nenhum_lugar_seguro() -> void:
+	var o: Object = load("res://testes/ocos.gd").new()
+	o.t = t
+	o.preparar(Mapa.abrir("vila"))
+	var m: Mapa = o.m
+	for x: Movel in o.objetos:
+		x.aplicar(m, Regras.PORTA.aberta if x.tipo == "porta" else Regras.JANELA.limpa)
+	o.e.terreno_mudou()
+	var cam: Caminhos = o.e._caminhos
+	var ini: Dictionary = m.zonas.filter(func(z: Dictionary) -> bool: return z.tipo == "inicio")[0]
+	var chega := cam.alcancaveis(Vector2i(ini.x, ini.z))
+	var folgado := PackedByteArray()
+	folgado.resize(m.solido.size())
+	for i in range(m.largura + 1, m.solido.size() - m.largura - 1):
+		folgado[i] = int([0, 1, -1, m.largura, -m.largura, m.largura + 1, m.largura - 1, 1 - m.largura, -1 - m.largura].all(func(d: int) -> bool: return not m.solido[i + d] and not m.degrau[i + d]))
+	var pontos := _onde_se_anda(m, Vector2(ini.x + 0.5, ini.z + 0.5), folgado)
+	var l := m.largura * 6
+	var casos := {} # um de cada bloco
+	var fora_do_mapa := 0
+	for s in pontos:
+		var bloco := s / l / 6 * m.largura + s % l / 6
+		if folgado[bloco] or m.degrau[bloco] or casos.has(bloco):
+			continue
+		var p := _ponto(m, s)
+		var b := m.bloco_livre(p.x, p.y)
+		var solido := m.bloco_solido(b.x, b.y)
+		fora_do_mapa += int(solido)
+		if not solido:
+			t.ok(chega[cam._na_borda(b.y * m.largura + b.x)] == 1, "não há caminho até %s" % p)
+		if solido or not m.linha_livre(b.x + 0.5, b.y + 0.5, p.x, p.y):
+			casos[bloco] = p
+	var seguros := []
+	var presos := []
+	for p: Vector2 in casos.values():
+		var fora := m.lugar_perto(p.x, p.y, func(x: int, z: int) -> bool:
+			return chega[cam._na_borda(z * m.largura + x)] == 1 and not m.bloco_solido(x, z) and not m.degrau[z * m.largura + x] and Vector2(x + 0.5, z + 0.5).distance_to(p) > 3)
+		if o.cacar(fora, p) < 0: seguros.append(p)
+		if o.cacar(p, fora) < 0: presos.append(p)
+	print("  %d pontos a pé, %d blocos sem bloco livre, %d perseguições; seguros: %d, de onde o Oco não sai: %d" % [pontos.size(), fora_do_mapa, casos.size() * 2, seguros.size(), presos.size()])
+	t.igual(seguros, [], "lugares seguros")
+	t.igual(presos, [], "Ocos presos")
+
+## A quina da Casa 13 em que um jogador ficou a salvo, com o Oco dentro do muro vizinho.
+func teste_quina_da_casa_13() -> void:
+	var o: Object = load("res://testes/ocos.gd").new()
+	o.t = t
+	o.preparar(Mapa.abrir("vila"))
+	for de: Vector2 in [Vector2(36.9, 80.5), Vector2(36.9, 81.2), Vector2(37.5, 82), Vector2(34, 76), Vector2(39, 73), Vector2(45, 75)]:
+		t.ok(o.cacar(de, Vector2(36.96, 74.96)) >= 0, "de %s" % de)

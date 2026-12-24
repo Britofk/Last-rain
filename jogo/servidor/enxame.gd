@@ -407,6 +407,9 @@ func _em_volta(c: Estado.Oco, angulo: float, d: float) -> Vector2:
 
 func _ir_para(m: Mente, destino: Vector2, vel: float, dt: float, acao: int) -> void:
 	var c := m.corpo
+	if _mapa.bloco_solido(floori(c.x), floori(c.z)) and not _mapa.cabe(c.x, c.z):
+		_desentalar(c, vel * velocidade * dt, acao)
+		return
 	var alvo := destino
 	var obstaculo := -1
 	if not _mapa.linha_livre(c.x, c.z, destino.x, destino.y):
@@ -428,6 +431,24 @@ func _ir_para(m: Mente, destino: Vector2, vel: float, dt: float, acao: int) -> v
 		vel *= Regras.NA_ESCADA
 	if Movimento.mover(_mapa, c, dx / d, dz / d, vel * velocidade * dt):
 		c.acao = acao
+	elif not _mapa.cabe(c.x, c.z):
+		_desentalar(c, vel * velocidade * dt, acao)
+
+## Ficou dentro de uma cerca ou de um móvel, onde nenhum passo cabe: sai para o bloco livre mais perto, nunca pela parede.
+func _desentalar(c: Estado.Oco, passo_dele: float, acao: int) -> void:
+	var aqui := Vector2(c.x, c.z)
+	var saida := Vector2.INF
+	for i in 25: # só em volta: procurar no mapa todo custaria um passo inteiro
+		var p := Vector2(floori(c.x) + i % 5 - 1.5, floori(c.z) + i / 5 - 1.5)
+		if aqui.distance_to(p) < aqui.distance_to(saida) and _mapa.andar(p.y) == _mapa.andar(c.z) and _mapa.cabe(p.x, p.y) and not _mapa.na_escada(p.x, p.y) and _mapa.visao_livre(c.x, c.z, p.x, p.y):
+			saida = p
+	if saida == Vector2.INF:
+		return
+	c.direcao = atan2(saida.x - c.x, saida.y - c.z)
+	aqui = aqui.move_toward(saida, passo_dele)
+	c.x = aqui.x
+	c.z = aqui.y
+	c.acao = acao
 
 ## Diante de um obstáculo: passa por cima de cerca e janela aberta; bate no que está fechado.
 func _vencer(m: Mente, bloco: int, dx: float, dz: float) -> void:
