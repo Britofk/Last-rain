@@ -15,6 +15,15 @@ var _mapa: Mapa
 var _mascara: ImageTexture
 var _agua := PackedFloat32Array()
 
+## Bloco de cujo piso é este canto (qx e qz, -1 ou 1) do bloco: embaixo de parede fina, porta ou janela, a divisa fica no meio
+## dela e cada lado é do cômodo que o vê.
+static func canto(mapa: Mapa, x: int, z: int, qx: int, qz: int) -> Vector2i:
+	if mapa._e_fina(x, z):
+		for v: Vector2i in [Vector2i(x, z + qz), Vector2i(x + qx, z), Vector2i(x + qx, z + qz)]:
+			if v.x >= 0 and v.y >= 0 and v.x < mapa.largura and v.y < mapa.fundo and not mapa._e_fina(v.x, v.y):
+				return v
+	return Vector2i(x, z)
+
 func _init(mapa: Mapa) -> void:
 	_mapa = mapa
 	var l := mapa.largura
@@ -34,27 +43,40 @@ func _init(mapa: Mapa) -> void:
 			for z in range(int(c.z), int(c.z + c.fundo)):
 				for x in range(int(c.x), int(c.x + c.largura)):
 					(dentro if c.tipo == "interior" else varanda)[z * l + x] = 1
-	var na_beira := func(i: int) -> bool: return [1, -1, l, -l, l + 1, l - 1, 1 - l, -1 - l].any(func(d: int) -> bool: return not dentro[i + d])
+	# Assoalho e ladrilho têm divisa reta, na linha da parede ou da porta: vão numa máscara à parte, com quatro cantos por bloco e sem filtro.
+	var casa := PackedByteArray()
+	casa.resize(l * fundo * 4)
+	const VIZINHOS: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
+	var de_casa := func(x: int, z: int) -> bool: return varanda[z * l + x] or mapa.tipo("chao", x, z) in ["piso", "ladrilho"]
 	for z in fundo:
 		for x in l:
-			# Embaixo das paredes de fora o piso para no meio da parede, para não aparecer no jardim.
-			if mapa.fina[z * l + x] and dentro[z * l + x] and na_beira.call(z * l + x):
+			var chao := mapa.tipo("chao", x, z)
+			if chao == "":
 				continue
-			if varanda[z * l + x]:
-				b.set_pixel(x, z, Color(0, 0, 1, 0))
-				continue
-			match mapa.tipo("chao", x, z):
+			var i := z * l + x
+			var borda: bool = dentro[i] and mapa.fina[i]
+			if borda or de_casa.call(x, z):
+				for k in 4:
+					var c := canto(mapa, x, z, (k & 1) * 2 - 1, (k >> 1) * 2 - 1) if borda else Vector2i(x, z)
+					if c.y < fundo and de_casa.call(c.x, c.y) and (dentro[c.y * l + c.x] or varanda[c.y * l + c.x] or not borda):
+						casa[(z * 2 + (k >> 1)) * l * 2 + x * 2 + (k & 1)] = 255 if mapa.tipo("chao", c.x, c.y) == "ladrilho" and not varanda[c.y * l + c.x] else 128
+				# Por baixo, o chão de fora continua até a parede.
+				chao = ""
+				for d in VIZINHOS:
+					var v := Vector2i(x, z) + d
+					if v.x >= 0 and v.y >= 0 and v.x < l and v.y < fundo and not dentro[v.y * l + v.x] and not de_casa.call(v.x, v.y):
+						chao = mapa.tipo("chao", v.x, v.y)
+						break
+			match chao:
 				"terra": a.set_pixel(x, z, Color(1, 0, 0, 0))
 				"asfalto": a.set_pixel(x, z, Color(0, 1, 0, 0))
-				"piso": a.set_pixel(x, z, Color(0, 0, 1, 0))
 				"calcada": b.set_pixel(x, z, Color(1, 0, 0, 0))
-				"ladrilho": b.set_pixel(x, z, Color(0, 1, 0, 0))
-				"agua":
+				"agua" when not de_casa.call(x, z):
 					a.set_pixel(x, z, Color(0, 0, 0, 1))
 					_agua[z * l + x] = 1.0
 	_mascara = ImageTexture.create_from_image(a)
 	material.shader = load("res://jogo/cena/chao.gdshader")
-	for p: Array in [["mascara", _mascara], ["pisos", ImageTexture.create_from_image(b)], ["tamanho", Vector2(l, fundo)], ["t_cimento", Materiais.textura("reboco")], ["t_grama", Materiais.textura("grama")],
+	for p: Array in [["mascara", _mascara], ["pisos", ImageTexture.create_from_image(b)], ["casa", ImageTexture.create_from_image(Image.create_from_data(l * 2, fundo * 2, false, Image.FORMAT_R8, casa))], ["tamanho", Vector2(l, fundo)], ["t_cimento", Materiais.textura("reboco")], ["t_grama", Materiais.textura("grama")],
 			["t_terra", Materiais.textura("terra")], ["t_asfalto", Materiais.textura("asfalto")], ["t_piso", Materiais.textura("assoalho")]]:
 		material.set_shader_parameter(p[0], p[1])
 		_de_cima.set_shader_parameter(p[0], p[1])
@@ -62,7 +84,7 @@ func _init(mapa: Mapa) -> void:
 	s.code = material.shader.code.replace("#include", "#define POR_BLOCO\n#include")
 	_de_cima.shader = s
 
-## Piso do andar de cima de uma casa, nas coordenadas do mapa e com a altura contada dele: um quadrado por bloco e a beira da laje no vão.
+## Piso do andar de cima de uma casa, nas coordenadas do mapa e com a altura contada dele: os quatro cantos de cada bloco e a beira da laje no vão.
 func piso(zona: Dictionary) -> MeshInstance3D:
 	var g := Geo.new()
 	var y := 0.012 # acima do topo das paredes de baixo
@@ -71,13 +93,20 @@ func piso(zona: Dictionary) -> MeshInstance3D:
 		for x in range(int(zona.x), int(zona.x + zona.largura)):
 			if not tem.call(x, z):
 				continue
-			var cor := Color.GREEN if _mapa.tipo("chao", x, z) == "ladrilho" else Color.RED
 			# Embaixo das paredes de fora, vai só até a face delas.
 			var x0 := maxf(x, zona.x + 0.5 - Mapa.MEIA_PAREDE)
 			var z0 := maxf(z, zona.z + 0.5 - Mapa.MEIA_PAREDE)
 			var x1 := minf(x + 1, zona.x + zona.largura - 0.5 + Mapa.MEIA_PAREDE)
 			var z1 := minf(z + 1, zona.z + zona.fundo - 0.5 + Mapa.MEIA_PAREDE)
-			g.tri([Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1)], [0, 2, 1, 0, 3, 2], cor)
+			var pisos := []
+			for k in 4:
+				var c := canto(_mapa, x, z, (k & 1) * 2 - 1, (k >> 1) * 2 - 1)
+				pisos.append(Color.GREEN if _mapa.tipo("chao", c.x if tem.call(c.x, c.y) else x, c.y if tem.call(c.x, c.y) else z) == "ladrilho" else Color.RED)
+			if pisos.all(func(c: Color) -> bool: return c == pisos[0]):
+				_ladrilhar(g, x0, z0, x1, z1, y, pisos[0])
+			else:
+				for k in 4:
+					_ladrilhar(g, x + 0.5 if k & 1 else x0, z + 0.5 if k >> 1 else z0, x1 if k & 1 else x + 0.5, z1 if k >> 1 else z + 0.5, y, pisos[k])
 			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 				if Mapa.dentro_da_zona(zona, x + d.x, z + d.y) and not tem.call(x + d.x, z + d.y):
 					var meio := Vector3(x + 0.5, 0, z + 0.5) + Vector3(d.x, 0, d.y) * 0.5
@@ -87,6 +116,9 @@ func piso(zona: Dictionary) -> MeshInstance3D:
 	m.mesh = g.malha()
 	m.material_override = _de_cima
 	return m
+
+static func _ladrilhar(g: Geo, x0: float, z0: float, x1: float, z1: float, y: float, cor: Color) -> void:
+	g.tri([Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1)], [0, 2, 1, 0, 3, 2], cor)
 
 ## Pedaço quadrado do chão, com o leito do açude rebaixado.
 func pedaco(x: int, z: int, lado: int) -> MeshInstance3D:

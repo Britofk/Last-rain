@@ -26,7 +26,7 @@ var _mexendo := {}
 
 func montar(mapa: Mapa, objetos: Dictionary[String, ArrayMesh], casas: Casas) -> void:
 	_mapa = mapa
-	var madeira := Materiais.obter({ alta = true, casa = true })
+	var madeira := Materiais.obter({ alta = true, casa = true, folha = true })
 	var vidro := Materiais.obter({ alta = true, casa = true, opacidade = 0.42 })
 	var folha := Geo.de_malha(objetos.porta_folha)
 	for o in Movel.listar(mapa):

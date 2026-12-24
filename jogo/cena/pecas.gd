@@ -78,7 +78,7 @@ static func _da_cidade(r: Dictionary, o: Dictionary[String, ArrayMesh], cor: Mat
 	r.maca = [Parte.nova(maca.malha(), cor)]
 	var predios := Geo.ler_modelos("predios")
 	for nome: String in ["ipe", "arvore_praca", "jardineira", "guarda_sol"]:
-		r[nome] = [Parte.nova(predios[nome], Materiais.obter({ alta = true }) if nome != "jardineira" else cor)]
+		r[nome] = [Parte.nova(predios[nome], Materiais.obter({ alta = true, copa = true }) if nome != "jardineira" else cor)]
 
 ## Arquivo de aço, bandeiras de gabinete e a grade em volta do vão da escada.
 static func _do_escritorio(r: Dictionary, cor: Material) -> void:
@@ -143,10 +143,10 @@ static func plantas() -> Dictionary:
 			var mapa: Texture2D = texturas[de.albedo_texture]
 			var malha := Geo.superficie(o, i, cena)
 			r[nome].append(Parte.nova(malha, Materiais.obter({
-				mapa = mapa, dupla = not casca, fina = not casca, corte_alfa = 0.0 if casca or pedra or capim else 0.45, alta = arvore,
+				mapa = mapa, dupla = not casca, fina = not casca, corte_alfa = 0.0 if casca or pedra or capim else 0.45, alta = arvore, copa = arvore,
 				vento = 0.0 if pedra else 0.0022 if arvore else 0.11 if capim else 0.05, tremor = 0.02 if arvore and not casca else 0.0, amassa = capim,
 			}), not capim))
 			if nome == "Bush_Common": # a moita é o mesmo arbusto, bem maior: abre passagem e fica vazada em volta do jogador
-				r.Moita = [Parte.nova(malha, Materiais.obter({ mapa = mapa, dupla = true, fina = true, corte_alfa = 0.45, alta = true, vento = 0.03, tremor = 0.008, abre = true }))]
+				r.Moita = [Parte.nova(malha, Materiais.obter({ mapa = mapa, dupla = true, fina = true, corte_alfa = 0.45, alta = true, copa = true, vento = 0.03, tremor = 0.008, abre = true }))]
 	cena.free()
 	return r

@@ -133,9 +133,10 @@ func atualizar(jogador: Vector2, centro: Vector2) -> bool:
 	var vista := _casas.atualizar(jogador.x, jogador.y)
 	var casa: Dictionary = vista.casa
 	RenderingServer.global_shader_parameter_set("piso", vista.piso)
-	RenderingServer.global_shader_parameter_set("dentro", 1.0 if casa else 0.0)
-	if casa:
-		RenderingServer.global_shader_parameter_set("interior", Vector4(casa.x, casa.z, casa.x + casa.largura, casa.z + casa.fundo))
+	RenderingServer.global_shader_parameter_set("dentro", 1.0 if casa else 0.3 if vista.onde else 0.0) # 0,3: numa laje, sem paredes nem teto
+	if vista.onde:
+		var o: Dictionary = vista.onde
+		RenderingServer.global_shader_parameter_set("interior", Vector4(o.x, o.z, o.x + o.largura, o.z + o.fundo))
 	return not casa.is_empty()
 
 ## Sorteio fixo por bloco: todos os jogadores veem o mesmo cenário.

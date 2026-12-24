@@ -1,6 +1,8 @@
 // Material do cenário. As opções chegam como #define (ver materiais.gd).
 // - ALTA: peças entre a câmera e o jogador viram uma trama.
 // - CASA: com o jogador dentro, as paredes entre ele e a câmera baixam. UV e UV2.x dizem de que parede é a peça.
+// - FOLHA: a folha de uma porta aberta também vira trama quando fica na frente dele.
+// - COPA: planta que tapa a construção em que o jogador está some.
 // - VENTO: a peça balança mais no alto do que na base.
 #include "res://jogo/cena/luz.gdshaderinc"
 
@@ -83,9 +85,15 @@ void fragment() {
 #ifdef CASA
 		atras = na_casa > 0.5 && no_mundo.y > piso - 0.002; // na casa em que ele está, a parede que não baixou fica atrás dele
 #endif
+#ifdef FOLHA
+		atras = false;
+#endif
 		if (!cortada && !atras && (alvo.y < 1.0 || no_mundo.y > alvo.y - 0.85)) { // o que está abaixo dos pés não tapa ninguém
 			vec3 d = no_mundo - alvo;
 			float raio = length(d - para_camera * dot(d, para_camera));
+#ifdef FOLHA
+			if (na_casa > 0.5) raio = raio * 1.4 + 0.4; // só perto dele, para as outras portas ficarem inteiras
+#endif
 			if (dot(d.xz, vec2(0.70710678)) > 0.25 && raio < 2.3) {
 #ifndef VENTO
 				if (!FRONT_FACING) discard;
@@ -93,6 +101,13 @@ void fragment() {
 				if (trama(FRAGCOORD.xy) > mix(0.14, 1.0, smoothstep(1.5, 2.3, raio))) discard;
 			}
 		}
+#ifdef COPA
+		if (dentro > 0.1) { // o olhar que passa por aqui entra na construção logo atrás?
+			vec3 a = (no_mundo - vec3(interior.x, piso, interior.y)) / para_camera, b = (no_mundo - vec3(interior.z, piso + 2.7, interior.w)) / para_camera;
+			float entra = max(max(b.x, b.y), b.z), sai = min(min(a.x, a.y), a.z);
+			if (sai > 0.0 && (entra <= 0.0 || trama(FRAGCOORD.xy) < smoothstep(-0.9, 0.3, sai - entra))) discard; // ou um galho já está dentro dela
+		}
+#endif
 	}
 #endif
 #ifdef FINA // a luz não muda quando se vê o verso

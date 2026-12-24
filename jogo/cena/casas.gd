@@ -12,6 +12,8 @@ const H := Regras.ALTURA_ANDAR
 const BRANCO := Color("#f1eee6")
 const REBOCO := Color("#e6d9bf")
 const AZULEJO := Color("#c7dbd8")
+## Vidro visto da rua contra uma parede cheia: a cor que o vidro transparente tem nas janelas do térreo.
+const VIDRO_DE_FORA := Color("#8fa9a8")
 const BEIRA := 0.45
 ## Acima desta altura, o que fica em volta da casa é teto.
 const COBERTURA := 1.9
@@ -20,6 +22,9 @@ const SUBIDA := 0.5
 ## A partir de que parte da escada se vê o andar de cima e, na volta, até onde. A folga evita que ele pisque.
 const APARECE := 0.6
 const SOME := 0.55
+
+## Prédios cujas janelas de cima, na fachada, são as do mapa. Nos outros, o modelo do kit já traz as dele.
+const JANELAS_DO_MAPA := ["prefeitura"]
 
 ## { zona, tapa, no }: o telhado de cada zona e as outras zonas que ele encobre. "partes": as zonas que somem com ele, num prédio de várias.
 ## Com andar de cima: "andar", o nó dele; "de_cima", a zona; "nele", se o jogador o vê agora; "aberto", se é uma laje sem paredes nem teto.
@@ -74,6 +79,7 @@ func _predios(mapa: Mapa, interiores: Array, m: Material) -> void:
 	if lotes.is_empty():
 		return
 	var modelos := Geo.ler_modelos("predios")
+	var partidos := {} # modelo -> [a parte de baixo, a cobertura]
 	for l: Dictionary in lotes:
 		var nome: String = l.props.modelo
 		var no := Node3D.new()
@@ -92,10 +98,11 @@ func _predios(mapa: Mapa, interiores: Array, m: Material) -> void:
 				g.c.fill(Color(l.cor))
 				i.mesh = g.malha()
 			elif par[1].ends_with("_fora") and l.props.has("grupo") and not (andares.has(l.props.grupo) and _laje(l.props.grupo)):
-				var partidas := Geo.de_malha(i.mesh).partir(COBERTURA)
-				i.mesh = partidas[0].malha()
+				if not partidos.has(nome):
+					partidos[nome] = Geo.de_malha(i.mesh).partir(COBERTURA).map(func(g: Geo) -> ArrayMesh: return g.malha())
+				i.mesh = partidos[nome][0]
 				cobre = MeshInstance3D.new()
-				cobre.mesh = partidas[1].malha()
+				cobre.mesh = partidos[nome][1]
 				cobre.material_override = m
 				no.add_child(cobre)
 			i.material_override = m
@@ -109,7 +116,29 @@ func _predios(mapa: Mapa, interiores: Array, m: Material) -> void:
 			if andares.has(l.props.grupo):
 				var de_cima: Dictionary = mapa.zonas.filter(func(z: Dictionary) -> bool: return z.tipo == "interior" and mapa.andar(z.z) and z.props.grupo == l.props.grupo)[0]
 				t.merge({ andar = andares[l.props.grupo], de_cima = de_cima, nele = false, aberto = de_cima.props.has("aberto") })
+				if nome in JANELAS_DO_MAPA:
+					var janelas := _janelas_de_cima(de_cima)
+					janelas.transform = no.transform.affine_inverse()
+					cima.add_child(janelas)
 			_telhados.append(t)
+
+## As janelas de um andar de cima como se veem da rua: o mesmo caixilho das de dentro, sobre a parede da fachada.
+func _janelas_de_cima(z: Dictionary) -> Node3D:
+	var g := Geo.new()
+	for j in range(int(z.z), int(z.z + z.fundo)):
+		for i in range(int(z.x), int(z.x + z.largura)):
+			if _mapa.tipo("paredes", i, j) != "janela":
+				continue
+			var fora := Vector3(int(i == z.x + z.largura - 1) - int(i == z.x), 0, int(j == z.z + z.fundo - 1) - int(j == z.z))
+			var onde := Geo.posta(i + 0.5, H, j + 0.5 - _mapa.fundo_andar, 0.0 if fora.z else -PI / 2)
+			onde.origin += fora * 0.09 # a parede do kit passa um pouco da do jogo
+			g.juntar(_caixilho, onde)
+			var vidro := Geo.new()
+			vidro.bloco(2 * Esquadrias.MEIO, Esquadrias.ALTO - Esquadrias.BAIXO, 0.1, 0, (Esquadrias.ALTO + Esquadrias.BAIXO) / 2, 0, VIDRO_DE_FORA)
+			g.juntar(vidro, onde)
+	var no := Node3D.new()
+	_por(no, g, Materiais.obter({ alta = true }))
+	return no
 
 ## O andar de cima deste grupo é uma laje aberta?
 func _laje(grupo: Variant) -> bool:
@@ -141,10 +170,11 @@ func a_vista(x: float, z: float) -> bool:
 	var no := andar_em(x, z)
 	return no != null and no.visible
 
-## Some o telhado de onde o jogador está e mostra o andar dele. Devolve { casa, piso }: a casa, ou {} se estiver a céu aberto,
-## e a altura do piso que se vê.
+## Some o telhado de onde o jogador está e mostra o andar dele. Devolve { casa, piso, onde }: a casa, ou {} se estiver a céu aberto,
+## a altura do piso que se vê e a construção em que ele está, mesmo que numa laje.
 func atualizar(x: float, z: float) -> Dictionary:
 	var casa := {}
+	var onde := {}
 	var piso := 0.0
 	var subiu := _mapa.altura(x, z) / H
 	z = _mapa.no_mundo(x, z).z
@@ -163,9 +193,13 @@ func atualizar(x: float, z: float) -> Dictionary:
 				t.andar.visible = t.nele
 		if t.get("cobre"):
 			t.cobre.visible = not dentro or t.get("nele", false)
+		if t.zona.tipo == "interior" and (dentro or t.get("nele", false)):
+			onde = t.zona
+		elif t.get("aberto", false) and Mapa.dentro_da_zona(t.de_cima, x, z + _mapa.fundo_andar): # na escada de fora, que leva à laje
+			onde = { x = t.de_cima.x, z = t.de_cima.z - _mapa.fundo_andar, largura = t.de_cima.largura, fundo = t.de_cima.fundo }
 		if dentro and t.zona.tipo == "interior":
 			casa = t.zona
-	return { casa = casa, piso = piso }
+	return { casa = casa, piso = piso, onde = onde }
 
 ## As paredes de uma casa em construção: um conjunto de triângulos por acabamento.
 class Obra:
@@ -210,7 +244,21 @@ class Obra:
 			_faixa("tabuado", Color(casa.cor), 0.28, H, x, z, n, a, b, fixo, y0, y1, eixo)
 		else:
 			_faixa("liso", BRANCO, 0, 0.13, x, z, n, a, b, fixo, y0, y1, eixo)
-			_faixa("reboco", AZULEJO if mapa.tipo("chao", vx, vz) == "ladrilho" else REBOCO, 0.13, H, x, z, n, a, b, fixo, y0, y1, eixo)
+			if not mapa._e_fina(vx, vz):
+				_faixa("reboco", _acabamento(vx, vz), 0.13, H, x, z, n, a, b, fixo, y0, y1, eixo)
+				return
+			# De frente para o topo de outra parede: cada metade é do cômodo do seu lado.
+			var meio := (z if n < 2 else x) + 0.5
+			var lado := 1 if n in [0, 2] else -1
+			for k: int in [-1, 1]:
+				var de := maxf(a, meio) if k > 0 else a
+				var ate := b if k > 0 else minf(b, meio)
+				if ate > de:
+					var c := Chao.canto(mapa, x, z, lado if n < 2 else k, k if n < 2 else lado)
+					_faixa("reboco", _acabamento(c.x, c.y), 0.13, H, x, z, n, de, ate, fixo, y0, y1, eixo)
+
+	func _acabamento(x: int, z: int) -> Color:
+		return AZULEJO if mapa.tipo("chao", x, z) == "ladrilho" else REBOCO
 
 	## Trecho de parede, de a até b no próprio eixo, com ou sem as pontas.
 	func trecho(x: int, z: int, em_x: bool, a: float, b: float, y0: float, y1: float, ponta_a := false, ponta_b := false) -> void:

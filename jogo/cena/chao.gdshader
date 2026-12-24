@@ -6,8 +6,9 @@ render_mode diffuse_lambert, specular_disabled;
 global uniform float tempo;
 global uniform float molhado;
 uniform vec2 tamanho;
-uniform sampler2D mascara : filter_linear, repeat_disable; // terra, asfalto, assoalho, água
-uniform sampler2D pisos : filter_linear, repeat_disable; // calçada, ladrilho, varanda
+uniform sampler2D mascara : filter_linear, repeat_disable; // terra, asfalto, -, água
+uniform sampler2D pisos : filter_linear, repeat_disable; // calçada
+uniform sampler2D casa : filter_nearest, repeat_disable; // meio bloco por ponto, sem mistura: 0 fora, 0,5 assoalho, 1 ladrilho
 uniform sampler2D t_cimento : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D t_grama : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D t_terra : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -45,9 +46,11 @@ void vertex() {
 void fragment() {
 	vec2 p = no_mundo.xz;
 #ifdef POR_BLOCO // andar de cima: a cor do vértice diz o que é: vermelho assoalho, verde ladrilho, azul a beira da laje
-	vec4 w = vec4(0.0, 0.0, COLOR.r, 0.0);
+	vec4 w = vec4(0.0);
+	float de_casa = COLOR.g > 0.5 ? 1.0 : 0.5;
 #else
 	vec4 w = texture(mascara, p / tamanho);
+	float de_casa = texture(casa, p / tamanho).r;
 #endif
 	float n = (texture(t_terra, p * 0.13).g + texture(t_terra, p.yx * 0.31).g) / MEDIA - 2.0;
 	float grande = texture(t_grama, p * 0.021).g / MEDIA + texture(t_grama, p.yx * 0.047 + 0.3).g / MEDIA - 2.0;
@@ -59,7 +62,7 @@ void fragment() {
 	cor = mix(cor, terra * 0.8, smoothstep(0.18, 0.4, beira) * 0.8);
 	cor = mix(cor, asfalto * texture(t_asfalto, p * 0.3).rgb / MEDIA * (0.94 + grande * 0.4), smoothstep(0.4, 0.5, beira));
 #ifdef POR_BLOCO
-	vec4 w2 = vec4(0.0, COLOR.g, 0.0, 0.0);
+	vec4 w2 = vec4(0.0);
 #else
 	vec4 w2 = texture(pisos, p / tamanho);
 #endif
@@ -69,13 +72,13 @@ void fragment() {
 	vec3 cimento = vec3(0.42, 0.41, 0.375) * (0.9 + tom * 0.16) * texture(t_cimento, p * 0.5).rgb / MEDIA * (0.95 + n * 0.12);
 	cimento *= 1.0 - 0.4 * smoothstep(0.484, 0.495, max(junta.x, junta.y));
 	cor = mix(cor, cimento, smoothstep(0.46, 0.54, w2.r));
-	cor = mix(cor, assoalho * texture(t_piso, p.yx * 0.45).rgb / MEDIA, max(step(0.02, w.b), step(0.5, w2.b)));
+	cor = mix(cor, assoalho * texture(t_piso, p.yx * 0.45).rgb / MEDIA, step(0.25, de_casa));
 	vec2 az = p * 2.0, rejunte = abs(fract(az) - 0.5);
 	vec3 azulejo = mix(vec3(0.66, 0.68, 0.65), vec3(0.26, 0.34, 0.35), mod(floor(az.x) + floor(az.y), 2.0)) * (0.97 + n * 0.05);
 	azulejo *= 1.0 - 0.3 * smoothstep(0.47, 0.49, max(rejunte.x, rejunte.y));
-	cor = mix(cor, azulejo, step(0.02, w2.g));
+	cor = mix(cor, azulejo, step(0.75, de_casa));
 	// Chuva: o chão de fora escurece e recebe os pingos.
-	float fora = molhado * (1.0 - max(max(step(0.02, w.b), step(0.5, w2.b)), step(0.02, w2.g)));
+	float fora = molhado * (1.0 - step(0.25, de_casa));
 	float duro = max(smoothstep(0.4, 0.5, beira), smoothstep(0.46, 0.54, w2.r));
 	cor *= 1.0 - fora * mix(0.22, 0.38, duro);
 	cor += vec3(0.55, 0.6, 0.62) * gotas(p) * fora * mix(0.05, 0.2, duro);

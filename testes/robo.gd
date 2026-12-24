@@ -1,7 +1,7 @@
 extends Node
 ## Abre o jogo de verdade, passeia e guarda fotos da tela. Uso:
 ## godot --path . res://testes/robo.tscn --windowed --resolution 1280x720 -- PASTA [lugares | combate | noite | base_a | base_b | anfitriao | visita | tiro | fogo | tiro_a | tiro_b | vila | vila_casas | vila_corrida | vila_a | visita_vila]
-## Um jogador, na Vila: e_escada | e_briga | e_laje | e_salvar | e_prefeitura | e_prefeitura2 | e_prefeitura3 | e_posto | e_desempenho | e_antigos (cópias de mundos em PASTA/mundos_e_antigos)
+## Um jogador, na Vila: e_escada | e_briga | e_laje | e_salvar | e_prefeitura | e_prefeitura2 | e_prefeitura3 | e_posto | e_desempenho | e_subir1 a e_subir4 | e_garagem | e_porta15 | e_mira | e_quadros | e_antigos (cópias de mundos em PASTA/mundos_e_antigos)
 ## Sem janela (use --headless), com semente opcional depois do modo: cantos | perseguir
 
 var jogo: Node
@@ -548,9 +548,9 @@ func visita_vila() -> void: # começa com o outro mapa montado, para conferir a 
 # ---------- armas de atirar ----------
 
 ## Move o ponteiro até um lugar do chão, e aperta ou solta o botão esquerdo se pedido.
-func apontar(x: float, z: float) -> void:
+func apontar(x: float, z: float, y := 0.8) -> void:
 	var e := InputEventMouseMotion.new()
-	e.position = jogo._palco.camera.unproject_position(Vector3(x, 0.8, z))
+	e.position = jogo._palco.camera.unproject_position(Vector3(x, y, z))
 	get_viewport().push_input(e, true) # na medida da tela do jogo, não da janela
 
 func botao(qual: MouseButton, desce: bool) -> void:
@@ -1303,3 +1303,170 @@ func e_desempenho() -> void:
 		var n := tempos.size()
 		print("%s: %d quadros em 4 s; meio %.1f ms, 95%% %.1f, 99%% %.1f, pior %.1f; passo do servidor meio %.1f ms, pior %.1f; %d Ocos" % [c[0], n, tempos[n / 2], tempos[n * 95 / 100], tempos[n * 99 / 100], tempos[-1], passos[30], passos[-1], m.estado.ocos.size()])
 		await foto("dp_" + c[0])
+
+# ---------- escadas das casas, uma por uma ----------
+
+func e_subir1() -> void: await _subir_casas(["Casa 2", "Casa 4"])
+func e_subir2() -> void: await _subir_casas(["Casa 7", "Casa 10"])
+func e_subir3() -> void: await _subir_casas(["Casa 13", "Casa 14"])
+func e_subir4() -> void: await _subir_casas(["Casa 15", "Casa 19"])
+
+## Quanto o pé de apoio está acima do piso ou do degrau debaixo dele. O osso fica no tornozelo: compare com o valor parado no chão.
+func _pe_de_apoio(e: Dictionary) -> float:
+	var ossos: Skeleton3D = jogo._partida._corpos["1"].boneco._ossos
+	var menor := INF
+	for nome: String in ["Foot.L", "Foot.R"]:
+		var p := ossos.global_transform * ossos.get_bone_global_pose(ossos.find_bone(nome)).origin
+		var s: float = (Vector2(p.x, p.z) - e.pe).dot(e.sobe) - 0.5
+		menor = minf(menor, p.y - clampf(ceilf(s / Boneco.DEGRAU.x), 0, e.n / Boneco.DEGRAU.x) * Boneco.DEGRAU.y)
+	return menor
+
+## Anda para "d" até a condição valer, anotando a folga do pé de apoio enquanto está no meio da escada.
+func _andar_ate(d: Vector2, e: Dictionary, folgas: Array[float], chegou: Callable, s := 8.0) -> bool:
+	rumar(d)
+	var ok := await ate(func() -> bool:
+		var j := eu_no_servidor()
+		var k := Rede._mundo.terreno.subida(j.x, j.z)
+		if k > 0.2 and k < 0.8:
+			folgas.append(_pe_de_apoio(e))
+		return chegou.call(j, k), s)
+	return ok
+
+## Sobe e desce com o teclado; no alto, abre a porta que estiver à mão. De perto, para ver os pés.
+func _subir_casas(casas: Array) -> void:
+	var m := await _vila_vazia()
+	jogo._entrada.zoom.emit(-1)
+	var n := 0
+	for e: Dictionary in _escadas(m.mapa):
+		if not casas.any(func(c: String) -> bool: return e.nome.begins_with(c + " ")):
+			continue
+		var nome := "%s_%d" % [e.nome.get_slice(" ", 1), n]
+		n += 1
+		levar(e.pe.x, e.pe.y, atan2(e.sobe.x, e.sobe.y))
+		await espera(1.0)
+		var parado := _pe_de_apoio(e)
+		await foto("su%s_a_pe" % nome)
+		var folgas: Array[float] = []
+		var subiu := await _andar_ate(e.sobe, e, folgas, func(_j: Estado.Jogador, k: float) -> bool: return k >= 0.42)
+		await foto("su%s_b_subindo" % nome)
+		subiu = subiu and await _andar_ate(e.sobe, e, folgas, func(j: Estado.Jogador, k: float) -> bool: return k < 0 and m.terreno.andar(j.z) == 1)
+		await espera(0.12)
+		rumar()
+		await espera(0.6)
+		await foto("su%s_c_alto" % nome)
+		for o: Movel in m.moveis.values():
+			var j := eu_no_servidor()
+			if o.tipo == "porta" and m.estado.objetos[o.bloco].estado == Regras.PORTA.fechada and m.terreno.andar(o.z) == 1 and o.alcanca(m.terreno, j.x, j.z):
+				await toque(KEY_E)
+				await espera(0.7)
+				await foto("su%s_d_porta" % nome)
+				break
+		var desceu := await _andar_ate(-e.sobe, e, folgas, func(_j: Estado.Jogador, k: float) -> bool: return k >= 0 and k <= 0.5)
+		await foto("su%s_e_descendo" % nome)
+		desceu = desceu and await _andar_ate(-e.sobe, e, folgas, func(j: Estado.Jogador, k: float) -> bool: return k < 0 and m.terreno.andar(j.z) == 0)
+		rumar()
+		folgas.sort()
+		confere("%s subiu e desceu" % e.nome, subiu and desceu)
+		print("  pé de apoio: parado %.3f; na escada de %.3f a %.3f, meio %.3f (%d quadros)" % [parado, folgas[0], folgas[-1], folgas[folgas.size() / 2], folgas.size()])
+
+## Casas 2, 4 e 14: no térreo, em cima e de fora, para ver a cobertura da garagem.
+func e_garagem() -> void:
+	var m := await _vila_vazia()
+	for casa: String in ["Casa 2", "Casa 4", "Casa 14"]:
+		var e: Dictionary = _escadas(m.mapa).filter(func(k: Dictionary) -> bool: return k.nome.begins_with(casa + " "))[0]
+		var l: Dictionary = m.mapa.zonas.filter(func(z: Dictionary) -> bool: return z.tipo == "predio" and z.nome == casa)[0]
+		var frente: Vector2 = Vector2(0, 1).rotated(-deg_to_rad(l.props.giro))
+		var fora: Vector2 = Vector2(l.x + l.largura / 2, l.z + l.fundo / 2) + frente * (l.fundo / 2 + 3.5)
+		fora = m.terreno.lugar_perto(fora.x, fora.y, func(bx: int, bz: int) -> bool: return m.terreno.cabe(bx + 0.5, bz + 0.5))
+		for p: Array in [["terreo", e.pe], ["cima", e.alto], ["fora", fora]]:
+			levar(p[1].x, p[1].y, atan2(e.sobe.x, e.sobe.y))
+			await espera(1.2)
+			await foto("ga_%s_%s" % [casa.replace(" ", ""), p[0]])
+
+## Casa 15, em cima: anda em volta das portas abertas junto da escada, para ver se a folha tapa o jogador.
+func e_porta15() -> void:
+	var m := await _vila_vazia()
+	jogo._entrada.zoom.emit(-1)
+	var e: Dictionary = _escadas(m.mapa).filter(func(k: Dictionary) -> bool: return k.nome.begins_with("Casa 15 "))[0]
+	var n := 0
+	for o: Movel in m.moveis.values():
+		if o.tipo != "porta" or m.terreno.andar(o.z) != 1 or o.centro().distance_to(e.alto) > 4.5:
+			continue
+		var folha: Vector3 = jogo._partida.cenario.esquadrias.pecas[o.bloco].folha.global_transform * Vector3(0.45, 0, 0)
+		var atras := Vector2(folha.x, folha.z + m.mapa.fundo_andar) # logo atrás da folha, visto da câmera
+		for p: Vector2 in [atras - Vector2(0.45, 0), atras - Vector2(0, 0.45), atras - Vector2(0.75, 0.1), atras - Vector2(0.1, 0.75), o.centro()]:
+			if m.terreno.cabe(p.x, p.y):
+				levar(p.x, p.y, PI / 4)
+				await espera(0.9)
+				await foto("pt_%d" % n)
+				n += 1
+
+## Casa 2: do meio da escada, mira e atira num Oco no alto e em outro no pé dela.
+func e_mira() -> void:
+	var m := await _vila_vazia()
+	jogo._entrada.zoom.emit(-1)
+	var j := eu_no_servidor()
+	var e: Dictionary = _escadas(m.mapa).filter(func(k: Dictionary) -> bool: return k.nome.begins_with("Casa 2 "))[0]
+	for arma: String in ["besta", "pistola"]:
+		for caso: Array in [["cima", e.alto, 1.0], ["baixo", e.pe, -1.0]]:
+			_dar(j, [arma, "virote" if arma == "besta" else "municao_pistola"])
+			j.itens.t0.usos = 1
+			var meio: Vector2 = e.pe + e.sobe * 2.5
+			levar(meio.x, meio.y, atan2(e.sobe.x * caso[2], e.sobe.y * caso[2]))
+			await espera(0.7)
+			await toque(KEY_R)
+			await espera(0.4)
+			var oco := _oco_parado(m, caso[1].x, caso[1].y)
+			var nome := "mi_%s_%s" % [arma, caso[0]]
+			var alvo: Vector2 = e.pe + e.sobe * (4.2 if caso[2] > 0 else 0.0) # em cima, o último degrau: dali o andar de cima ainda não aparece
+			var alto := 0.8 + maxf(0, m.terreno.altura(alvo.x, alvo.y))
+			apontar(alvo.x, alvo.y, alto)
+			botao(MOUSE_BUTTON_LEFT, true)
+			var fim := Rede.agora() + 1.3
+			while Rede.agora() < fim:
+				apontar(alvo.x, alvo.y, alto)
+				await get_tree().process_frame
+			confere(nome + ": mirando", j.mirando)
+			await foto(nome + "_mira")
+			var antes := j.tiros
+			botao(MOUSE_BUTTON_LEFT, false)
+			await espera(0.12)
+			await foto(nome + "_atira")
+			confere(nome + ": atirou", j.tiros == antes + 1)
+			confere(nome + ": acertou de altura %.2f em altura %.2f" % [m.terreno.altura(j.x, j.z), m.terreno.altura(oco.x, oco.z)], await ate(func() -> bool: return oco.feridas > 0, 1.5))
+			await espera(0.3)
+			_sem_ocos()
+
+## Tempo de cada quadro subindo e descendo sem parar, com a vila cheia: casa 2 e prefeitura.
+func e_quadros() -> void:
+	jogo._criar("", "Ana", "caio")
+	await espera(1.5)
+	var m := Rede._mundo
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	for casa: String in ["Casa 2", "Casa 13", "Prefeitura"]:
+		var e: Dictionary = _escadas(m.mapa).filter(func(k: Dictionary) -> bool: return k.nome.begins_with(casa + " "))[0]
+		levar(e.pe.x, e.pe.y, atan2(e.sobe.x, e.sobe.y))
+		await espera(2)
+		var tempos: Array[float] = []
+		var voltas := 0
+		var sobe := 1.0
+		var fim := Time.get_ticks_msec() + 10000
+		var ultimo := Time.get_ticks_usec()
+		while Time.get_ticks_msec() < fim:
+			var j := eu_no_servidor()
+			j.vida = 100
+			var cima := m.terreno.andar(j.z) == 1
+			if m.terreno.subida(j.x, j.z) < 0 and cima == (sobe > 0):
+				sobe = -sobe
+				voltas += 1
+				print("  fim de trecho aos %.1f s" % ((Time.get_ticks_msec() - fim + 10000) / 1000.0))
+			rumar(e.sobe * sobe)
+			await get_tree().process_frame
+			var agora := Time.get_ticks_usec()
+			tempos.append((agora - ultimo) / 1000.0)
+			ultimo = agora
+		print("  acabou em altura %.2f, subida %.2f" % [m.terreno.altura(eu_no_servidor().x, eu_no_servidor().z), m.terreno.subida(eu_no_servidor().x, eu_no_servidor().z)])
+		rumar()
+		tempos.sort()
+		var n := tempos.size()
+		print("%s: %d trechos, %d quadros em 10 s; meio %.1f ms, 95%% %.1f, 99%% %.1f, pior %.1f; %d desenhos" % [casa, voltas, n, tempos[n / 2], tempos[n * 95 / 100], tempos[n * 99 / 100], tempos[-1], RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])

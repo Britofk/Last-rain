@@ -82,7 +82,7 @@ Ajustes técnicos da etapa 5:
 - A planta aprovada da Vila está em `docs/vila-planta.png` e, em números, em `docs/vila-planta.json`.
 - As casas seguem o interior do Brasil, com os modelos do Kit Prédios Brasil Low Poly. Isso substitui o estilo de subúrbio americano, que ficou só no mapa de teste.
 - Mundo novo abre na Vila do Calado (192 × 192). Mundo salvo antes continua no mapa de teste em que nasceu.
-- Entra-se nas 20 casas, na igreja, na escola, no mercado e na farmácia. Prefeitura e posto de combustível são só fachada, e o andar de cima dos sobrados não tem escada por dentro.
+- Entra-se nas 20 casas, na igreja, na escola, no mercado, na farmácia, no posto e na prefeitura. A prefeitura e os sobrados têm escada e andar de cima; nas casas 7 e 19 a escada é por fora e leva à laje.
 - No mercado, só uma parte das prateleiras tem o que pegar.
 - O Oco comum pode ter sido um de quatro moradores, ou o zumbi do kit. A aparência não muda a força e é igual para todos os jogadores.
 - Além da borda do mapa há mata só para os olhos.

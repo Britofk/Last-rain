@@ -5,7 +5,8 @@
  * Do modelo ficam:
  *   <nome>_cima  tudo acima do teto do térreo: telhado, andar de cima, caixa-d'água. Some quando o jogador entra.
  *   <nome>_cor   o mesmo, só o que tem a cor da parede: branco, para cada casa receber a sua.
- *   <nome>_fora  o que fica em volta da casa no térreo: varanda, garagem, toldo, escada.
+ *   <nome>_fora  o que fica em volta da casa no térreo: varanda, garagem, toldo, escada. Os pilares cortados ganham tampa.
+ *   <nome>       o que nunca some: na prefeitura, os mastros. Nos marcos, tudo.
  * Os marcos da cidade em que não se entra vão inteiros, numa peça só.
  * O andar de cima não tem modelo próprio: quem está nele vê as paredes do jogo, como no térreo, e "cima" some do mesmo jeito.
  * A exceção é a casa de laje, cujo andar de cima é o próprio telhado: ali "cima" continua à vista, com o piso em H.
@@ -29,7 +30,8 @@ const TELHA = /terracota|telha|fibrocimento/;
 /**
  * corpo: [x0, x1, z0, z1] das paredes no modelo. blocos: quantos blocos elas ocupam no mapa (de fora a fora).
  * corte: altura do teto do térreo no modelo. alto: metros por unidade dali para cima. chao: base das paredes, se não for 0.
- * livre: o que está em volta não barra ninguém. ajuste(p): mexe num ponto do modelo antes da escala. espelho: troca esquerda e direita. inteira(material, caixa): peça que vai toda em "cima", sem corte. tampa: fecha o topo dos pilares cortados.
+ * livre: o que está em volta não barra ninguém. ajuste(p): mexe num ponto do modelo antes da escala. espelho: troca esquerda e direita. inteira(material, caixa): peça que vai toda em "cima", sem corte.
+ * sempre(x, z): peça inteira que não some com o prédio (mastros com as bandeiras).
  * piso(x, z): altura do chão embaixo da peça, quando não é a mesma da casa.
  * sem(x, z, y, material): peças que saem, porque o mapa tem a sua. mais: caixas a acrescentar, já em metros [parte, x, y, z, largura, altura, fundo, cor, queda].
  * parede: material que recebe a cor da casa. fora(x, z, y, material): o que fica em volta, pelo centro de cada peça.
@@ -60,10 +62,12 @@ const CASAS = {
   mercado: { de: "mercado_municipal", corpo: [-0.68, 0.68, -0.54, 0.34], blocos: [34, 22], corte: 0.42, alto: 11, parede: "ocre" },
   farmacia: { livre: true, de: "posto_saude", corpo: [-0.6, 0.4, -0.4, 0.06], blocos: [18, 9], corte: 0.33, alto: 8, parede: "parede", fora: (x, z, y, m) => z > 0.07 && z < 0.32 && x < 0.44 && x > 0.03 && !/madeira|verde$|verde_escuro|grama/.test(m) },
   // As colunas do pórtico abrem um pouco, para cada uma cair no meio de um bloco e deixar livre a frente da porta.
-  prefeitura: { de: "prefeitura", corpo: [-0.5, 0.5, -0.46, 0.06], blocos: [18, 11], corte: 0.315, chao: 0.065, alto: 10, parede: "rosa_paco",
+  prefeitura: { de: "prefeitura", corpo: [-0.5, 0.5, -0.46, 0.06], blocos: [18, 11], corte: 0.315, chao: 0.065, alto: 10, parede: "rosa_paco", sempre: (x, z) => z > 0.3,
+    // As janelas de cima do modelo são blocos azuis; o jogo desenha as suas no lugar (ver _janelas_de_cima, em casas.gd).
+    sem: (x, z, y, m) => m === "vidro_escuro" && y > 0.36 && y < 0.53,
     fora: (x, z, y, m) => m !== "granito" && ((Math.abs(x) < 0.24 && z > 0.1 && z < 0.26) || z > 0.3), ajuste: (p, x, z) => { if (z > 0.3) p[1] += 0.05; else if (z > 0.14 && z < 0.2) p[0] += Math.sign(x) * (Math.abs(x) > 0.1 ? 0.033 : 0.027); }, piso: (x, z) => (z > 0.3 ? 0.015 : 0.065) },
   // Só a loja tem parede; o resto do posto fica em volta. As bombas chegam mais perto dela, o piso das ilhas baixa até a altura de um pé e a marquise encurta, para a porta aparecer de cima.
-  posto_combustivel: { de: "posto_combustivel", corpo: [0.07, 0.69, -0.54, -0.12], blocos: [10, 7], corte: 0.292, chao: 0.012, alto: 9, parede: "parede", espelho: true, tampa: true, inteira: (m, b) => m === "pvc" || (b[2] > 0.25 && b[2] < 0.26),
+  posto_combustivel: { de: "posto_combustivel", corpo: [0.07, 0.69, -0.54, -0.12], blocos: [10, 7], corte: 0.292, chao: 0.012, alto: 9, parede: "parede", espelho: true, inteira: (m, b) => m === "pvc" || (b[2] > 0.25 && b[2] < 0.26),
     fora: (x, z, y, m) => !/grama|vidro$/.test(m) && (z > -0.105 || x > 0.69 || x < 0.05), ajuste: (p, x, z) => { if (z > -0.09 && !(z < 0 && x > 0.3)) p[0] += 0.2; if (x > 0.3 && z > -0.06 && z < -0.04 && p[2] > -0.08) p[2] = -0.085; if (p[1] < 0.046) p[1] = 0.012 + (p[1] - 0.012) * 0.12; } },
 };
 /** Marcos inteiros: metros por unidade na horizontal e na vertical. */
@@ -107,6 +111,13 @@ function tijolo(x, y, z, l, a, f, cor, cai = 0) {
   const v = Array.from({ length: 8 }, (_, i) => { const w = (i >> 2 & 1) * f - f / 2; return [x + (i & 1) * l - l / 2, y + (i >> 1 & 1) * a + w * cai, z + w]; });
   return [[4, 5, 7], [4, 7, 6], [1, 0, 2], [1, 2, 3], [5, 1, 3], [5, 3, 7], [0, 4, 6], [0, 6, 2], [6, 7, 3], [6, 3, 2], [0, 1, 5], [0, 5, 4]].map((t) => t.map((i) => v[i]));
 }
+/** Fecha um pilar cortado na altura H: o contorno convexo dos pontos do corte, virado para cima. */
+function tampa(tris) {
+  const pts = tris.flat().filter((p) => Math.abs(p[1] - H) < 1e-6).sort((a, b) => a[0] - b[0] || a[2] - b[2]), vira = (o, a, b) => (a[0] - o[0]) * (b[2] - o[2]) - (a[2] - o[2]) * (b[0] - o[0]);
+  const meia = (l) => { const h = []; for (const p of l) { while (h.length > 1 && vira(h.at(-2), h.at(-1), p) <= 1e-9) h.pop(); h.push(p); } return h.slice(0, -1); };
+  const volta = [...meia(pts), ...meia([...pts].reverse())];
+  return volta.slice(2).map((p, i) => [volta[0], p, volta[i + 1]]);
+}
 const saida = new Document(), buffer = saida.createBuffer(), cena = saida.createScene("predios"), material = saida.createMaterial("predio");
 /** Meios-metros [x, z, alto] ocupados entre o joelho e o ombro. Peça estreita (coluna, poste) não barra ninguém. */
 const barra = {};
@@ -140,7 +151,7 @@ for (const [nome, c] of Object.entries(CASAS)) {
   const [x0, x1, z0, z1] = c.corpo, base = c.chao ?? 0, ex = (c.blocos[0] - 0.74) / (x1 - x0), ez = (c.blocos[1] - 0.74) / (z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
   /** Do modelo para metros; (cx, cz) é o centro da peça, para o ajuste. */
   const levar = (cx, cz) => (t) => { const r = t.map((p) => { const q = [...p]; c.ajuste?.(q, cx, cz); return [(q[0] - mx) * ex * (c.espelho ? -1 : 1), q[1] <= c.corte ? ((q[1] - base) * H) / (c.corte - base) : H + (q[1] - c.corte) * c.alto, (q[2] - mz) * ez]; }); return c.espelho ? r.reverse() : r; };
-  const cima = [], tinta = [], fora = [];
+  const cima = [], tinta = [], fora = [], sempre = [];
   for (const p of await pecas(c.de)) {
     const b = caixa(p.tris), cx = (b[0] + b[1]) / 2, cz = (b[4] + b[5]) / 2, telhado = TELHA.test(p.material) && b[3] > c.corte - 0.03;
     // Árvore, poste e bandeira do lote não são da casa: a parte de cima ficaria no ar.
@@ -148,16 +159,17 @@ for (const [nome, c] of Object.entries(CASAS)) {
     if (c.sem?.(cx, cz, (b[2] + b[3]) / 2, p.material)) continue;
     if (c.inteira?.(p.material, b)) { for (const t of p.tris) cima.push([leva(t).map(([x, y, z]) => [x, y + 0.015, z]), p.cor]); continue; }
     if (!telhado && !dela && !c.guarda?.(cx, cz) && (longe > 0.1 || (longe > 0.03 && /^(verde|verde_escuro|flor|manga|banana|laranja)/.test(p.material)))) continue;
+    if (c.sempre?.(cx, cz)) { if (b[3] > 0.025) for (const t of p.tris) for (const w of acima(t, c.piso?.(cx, cz) ?? base)) sempre.push([leva(w), p.cor]); if (!c.livre) ocupar(nome, p.tris.map(leva)); continue; }
     const [alvo, rgb] = p.material === c.parede ? [tinta, [1, 1, 1]] : [cima, p.cor];
     for (const t of telhado ? p.tris : p.tris.flatMap((t) => acima(t, c.corte))) alvo.push([leva(t), rgb]);
     if (telhado || !dela || b[3] < 0.025) continue;
     // Do que está em volta, só a parte de baixo; o resto já foi em "cima".
     for (const t of p.tris) for (const s of acima(t.map(([x, y, z]) => [x, -y, z]), -c.corte)) for (const w of acima(s.map(([x, y, z]) => [x, -y, z]), c.piso?.(cx, cz) ?? base)) fora.push([leva(w), p.cor]);
-    if (c.tampa && b[3] > c.corte) { const k = caixa(p.tris.map(leva)), l = k[1] - k[0], f = k[5] - k[4]; if (Math.max(l, f) < 1.2 && k[2] < 1) for (const t of tijolo(k[0] + l / 2, H - 0.03, k[4] + f / 2, l, 0.03, f)) fora.push([t, p.cor]); }
+    if (b[3] > c.corte) { const k = caixa(p.tris.map(leva)); if (Math.max(k[1] - k[0], k[5] - k[4]) < 3 && k[2] < 1) for (const t of tampa(p.tris.flatMap((t) => acima(t, c.corte)).map(leva))) fora.push([t, p.cor]); }
     if (!c.livre) ocupar(nome, p.tris.map(leva));
   }
   for (const m of c.mais ?? []) for (const t of tijolo(...m.slice(1))) (m[0] === "cima" ? cima : fora).push([t, m[7]]);
-  gravar(`${nome}_cima`, cima); gravar(`${nome}_cor`, tinta); gravar(`${nome}_fora`, fora);
+  gravar(`${nome}_cima`, cima); gravar(`${nome}_cor`, tinta); gravar(`${nome}_fora`, fora); gravar(nome, sempre);
 }
 for (const [nome, [arquivo, e, ey]] of Object.entries(MARCOS)) {
   const lista = (await pecas(arquivo)).filter((p) => !(/^(grama|piso|areia|asfalto|concreto|terra)$/.test(p.material) && caixa(p.tris)[3] < 0.021)), b = caixa(lista.flatMap((p) => p.tris));

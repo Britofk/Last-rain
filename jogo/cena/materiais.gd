@@ -8,14 +8,14 @@ static func textura(nome: String) -> Texture2D:
 	return load("res://arte/texturas/%s.webp" % nome)
 
 ## Opções: textura (nome, com o relevo junto), mapa (imagem do modelo), por_metro, dupla (mostra o verso),
-## alta, casa, fina, amassa, abre (verdadeiro ou falso); vento, tremor, corte_alfa, opacidade (números).
+## alta, casa, folha, copa, fina, amassa, abre (verdadeiro ou falso); vento, tremor, corte_alfa, opacidade (números).
 static func obter(o := {}) -> ShaderMaterial:
 	var chave := var_to_str(o) if not o.has("mapa") else var_to_str(o.merged({ mapa = o.mapa.get_rid().get_id() }, true))
 	if _prontos.has(chave):
 		return _prontos[chave]
 	var modo := ["diffuse_lambert", "specular_disabled", "cull_disabled" if o.get("dupla", o.get("alta", false)) else "cull_back"]
 	var def: Array[String] = []
-	for nome: String in ["alta", "casa", "fina", "amassa", "abre"]:
+	for nome: String in ["alta", "casa", "folha", "copa", "fina", "amassa", "abre"]:
 		if o.get(nome, false):
 			def.append("#define " + nome.to_upper())
 	for nome: String in ["por_metro", "vento", "tremor", "corte_alfa", "opacidade"]:

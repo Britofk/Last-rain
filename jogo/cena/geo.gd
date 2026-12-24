@@ -3,6 +3,9 @@ extends RefCounted
 ## Triângulos soltos, com cor, para montar as peças do cenário por código.
 ## A ordem dos pontos é anti-horária vista de fora; ao guardar ela é trocada para a do Godot.
 
+## Largura máxima de um pilar ou caixa em pé, em metros (ver "partir").
+const PILAR := 3.0
+
 var v := PackedVector3Array()
 var n := PackedVector3Array()
 var c := PackedColorArray()
@@ -58,15 +61,41 @@ func recuar_marca(quanto: float) -> Geo:
 		uv[i].y -= quanto
 	return self
 
-## Separa os triângulos: [o resto, os que ficam inteiros acima de y]. Só posição, normal e cor.
+## Separa os triângulos: [o resto, os que ficam inteiros acima de y]. Um pilar que sobe do chão fica inteiro, com o topo. Só posição, normal e cor.
 func partir(y: float) -> Array[Geo]:
 	var r: Array[Geo] = [Geo.new(), Geo.new()]
+	var pecas := _pecas()
 	for i in range(0, v.size(), 3):
-		var g := r[1 if minf(v[i].y, minf(v[i + 1].y, v[i + 2].y)) > y else 0]
+		var caixa: AABB = pecas[i / 3]
+		var pilar := caixa.position.y < y and maxf(caixa.size.x, caixa.size.z) < PILAR
+		var g := r[1 if not pilar and minf(v[i].y, minf(v[i + 1].y, v[i + 2].y)) > y else 0]
 		for k in range(i, i + 3):
 			g.v.append(v[k])
 			g.n.append(n[k])
 			g.c.append(c[k])
+	return r
+
+## Para cada triângulo, a caixa da peça de que ele faz parte: o que se toca num vértice é uma peça só.
+func _pecas() -> Array[AABB]:
+	var pai := {}
+	var raiz := func(k: Vector3i) -> Vector3i:
+		while pai[k] != k:
+			k = pai[k]
+		return k
+	var chaves: Array[Vector3i] = []
+	for p in v:
+		chaves.append(Vector3i((p * 200).round()))
+		pai[chaves[-1]] = chaves[-1]
+	for i in range(0, v.size(), 3):
+		for k in [i + 1, i + 2]:
+			pai[raiz.call(chaves[k])] = raiz.call(chaves[i])
+	var caixas := {}
+	for i in v.size():
+		var k: Vector3i = raiz.call(chaves[i])
+		caixas[k] = caixas[k].expand(v[i]) if caixas.has(k) else AABB(v[i], Vector3.ZERO)
+	var r: Array[AABB] = []
+	for i in range(0, v.size(), 3):
+		r.append(caixas[raiz.call(chaves[i])])
 	return r
 
 func malha() -> ArrayMesh:
