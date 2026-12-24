@@ -9,6 +9,8 @@ global uniform vec3 alvo;
 global uniform vec3 para_camera;
 global uniform vec4 interior;
 global uniform float dentro;
+/// Altura do piso que se vê: 0 no térreo, 2,7 no andar de cima.
+global uniform float piso;
 
 #ifdef MAPA
 uniform sampler2D mapa : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -20,6 +22,7 @@ uniform sampler2D relevo : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 no_mundo;
 #ifdef CASA
 varying float corte;
+varying float na_casa;
 #endif
 
 void vertex() {
@@ -46,7 +49,8 @@ void vertex() {
 #endif
 	no_mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 #ifdef CASA
-	corte = dentro > 0.5 && all(greaterThan(UV, interior.xy)) && all(lessThan(UV, interior.zw)) && (UV2.x < 0.5 ? UV.y > alvo.z : UV.x > alvo.x) ? 1.0 : 0.0;
+	na_casa = dentro > 0.5 && all(greaterThan(UV, interior.xy)) && all(lessThan(UV, interior.zw)) ? 1.0 : 0.0;
+	corte = na_casa > 0.5 && (UV2.x < 0.5 ? UV.y > alvo.z : UV.x > alvo.x) ? 1.0 : 0.0;
 #endif
 #ifdef POR_METRO
 	vec3 n = abs(normal_mundo);
@@ -72,10 +76,14 @@ void fragment() {
 	bool cortada = false;
 	if (!IN_SHADOW_PASS) {
 #ifdef CASA
-		cortada = corte > 0.5;
+		cortada = corte > 0.5 && no_mundo.y > piso - 0.002; // de cima, as paredes do térreo ficam inteiras
 #endif
-		if (cortada && no_mundo.y > 0.4005) discard;
-		if (!cortada) {
+		if (cortada && no_mundo.y > piso + 0.4005) discard;
+		bool atras = false;
+#ifdef CASA
+		atras = na_casa > 0.5 && no_mundo.y > piso - 0.002; // na casa em que ele está, a parede que não baixou fica atrás dele
+#endif
+		if (!cortada && !atras && (alvo.y < 1.0 || no_mundo.y > alvo.y - 0.85)) { // o que está abaixo dos pés não tapa ninguém
 			vec3 d = no_mundo - alvo;
 			float raio = length(d - para_camera * dot(d, para_camera));
 			if (dot(d.xz, vec2(0.70710678)) > 0.25 && raio < 2.3) {

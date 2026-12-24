@@ -5,7 +5,12 @@ extends RefCounted
 const LEITO := -0.6
 const NIVEL_AGUA := -0.17
 
+## Espessura da laje entre os andares, que se vê na beira do vão.
+const LAJE := 0.25
+
 var material := ShaderMaterial.new()
+## O do andar de cima: bloco a bloco, sem as máscaras.
+var _de_cima := ShaderMaterial.new()
 var _mapa: Mapa
 var _mascara: ImageTexture
 var _agua := PackedFloat32Array()
@@ -13,23 +18,24 @@ var _agua := PackedFloat32Array()
 func _init(mapa: Mapa) -> void:
 	_mapa = mapa
 	var l := mapa.largura
-	var a := Image.create_empty(l, mapa.fundo, false, Image.FORMAT_RGBA8)
-	var b := Image.create_empty(l, mapa.fundo, false, Image.FORMAT_RGBA8)
+	var fundo := mapa.fundo_andar # só o térreo; o andar de cima é feito em "piso"
+	var a := Image.create_empty(l, fundo, false, Image.FORMAT_RGBA8)
+	var b := Image.create_empty(l, fundo, false, Image.FORMAT_RGBA8)
 	a.fill(Color(0, 0, 0, 0))
 	b.fill(Color(0, 0, 0, 0))
-	_agua.resize(l * mapa.fundo)
+	_agua.resize(l * fundo)
 	# De uma vez, por zona: olhar todas as zonas em cada bloco não cabe num mapa grande.
 	var dentro := PackedByteArray()
 	var varanda := PackedByteArray()
-	dentro.resize(l * mapa.fundo)
-	varanda.resize(l * mapa.fundo)
+	dentro.resize(l * fundo)
+	varanda.resize(l * fundo)
 	for c in mapa.zonas:
-		if c.tipo == "interior" or c.tipo == "varanda":
+		if (c.tipo == "interior" or c.tipo == "varanda") and not mapa.andar(c.z):
 			for z in range(int(c.z), int(c.z + c.fundo)):
 				for x in range(int(c.x), int(c.x + c.largura)):
 					(dentro if c.tipo == "interior" else varanda)[z * l + x] = 1
 	var na_beira := func(i: int) -> bool: return [1, -1, l, -l, l + 1, l - 1, 1 - l, -1 - l].any(func(d: int) -> bool: return not dentro[i + d])
-	for z in mapa.fundo:
+	for z in fundo:
 		for x in l:
 			# Embaixo das paredes de fora o piso para no meio da parede, para não aparecer no jardim.
 			if mapa.fina[z * l + x] and dentro[z * l + x] and na_beira.call(z * l + x):
@@ -48,14 +54,44 @@ func _init(mapa: Mapa) -> void:
 					_agua[z * l + x] = 1.0
 	_mascara = ImageTexture.create_from_image(a)
 	material.shader = load("res://jogo/cena/chao.gdshader")
-	for p: Array in [["mascara", _mascara], ["pisos", ImageTexture.create_from_image(b)], ["tamanho", Vector2(l, mapa.fundo)], ["t_cimento", Materiais.textura("reboco")], ["t_grama", Materiais.textura("grama")],
+	for p: Array in [["mascara", _mascara], ["pisos", ImageTexture.create_from_image(b)], ["tamanho", Vector2(l, fundo)], ["t_cimento", Materiais.textura("reboco")], ["t_grama", Materiais.textura("grama")],
 			["t_terra", Materiais.textura("terra")], ["t_asfalto", Materiais.textura("asfalto")], ["t_piso", Materiais.textura("assoalho")]]:
 		material.set_shader_parameter(p[0], p[1])
+		_de_cima.set_shader_parameter(p[0], p[1])
+	var s := Shader.new()
+	s.code = material.shader.code.replace("#include", "#define POR_BLOCO\n#include")
+	_de_cima.shader = s
+
+## Piso do andar de cima de uma casa, nas coordenadas do mapa e com a altura contada dele: um quadrado por bloco e a beira da laje no vão.
+func piso(zona: Dictionary) -> MeshInstance3D:
+	var g := Geo.new()
+	var y := 0.012 # acima do topo das paredes de baixo
+	var tem := func(x: int, z: int) -> bool: return Mapa.dentro_da_zona(zona, x, z) and _mapa.tipo("chao", x, z) != ""
+	for z in range(int(zona.z), int(zona.z + zona.fundo)):
+		for x in range(int(zona.x), int(zona.x + zona.largura)):
+			if not tem.call(x, z):
+				continue
+			var cor := Color.GREEN if _mapa.tipo("chao", x, z) == "ladrilho" else Color.RED
+			# Embaixo das paredes de fora, vai só até a face delas.
+			var x0 := maxf(x, zona.x + 0.5 - Mapa.MEIA_PAREDE)
+			var z0 := maxf(z, zona.z + 0.5 - Mapa.MEIA_PAREDE)
+			var x1 := minf(x + 1, zona.x + zona.largura - 0.5 + Mapa.MEIA_PAREDE)
+			var z1 := minf(z + 1, zona.z + zona.fundo - 0.5 + Mapa.MEIA_PAREDE)
+			g.tri([Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1)], [0, 2, 1, 0, 3, 2], cor)
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if Mapa.dentro_da_zona(zona, x + d.x, z + d.y) and not tem.call(x + d.x, z + d.y):
+					var meio := Vector3(x + 0.5, 0, z + 0.5) + Vector3(d.x, 0, d.y) * 0.5
+					var lado := Vector3(d.y, 0, -d.x) * 0.5
+					g.tri([meio - lado + Vector3.DOWN * LAJE, meio + lado + Vector3.DOWN * LAJE, meio + lado + Vector3.UP * y, meio - lado + Vector3.UP * y], [0, 1, 2, 0, 2, 3], Color.BLUE)
+	var m := MeshInstance3D.new()
+	m.mesh = g.malha()
+	m.material_override = _de_cima
+	return m
 
 ## Pedaço quadrado do chão, com o leito do açude rebaixado.
 func pedaco(x: int, z: int, lado: int) -> MeshInstance3D:
 	var molhado := false
-	for j in range(maxi(0, z - 1), mini(_mapa.fundo, z + lado + 1)):
+	for j in range(maxi(0, z - 1), mini(_mapa.fundo_andar, z + lado + 1)):
 		for i in range(maxi(0, x - 1), mini(_mapa.largura, x + lado + 1)):
 			molhado = molhado or _agua[j * _mapa.largura + i] > 0
 	var n := lado * 2 if molhado else 1
@@ -100,7 +136,7 @@ func _agueiro(x: float, z: float) -> float:
 	return lerpf(lerpf(_tem(i, j), _tem(i + 1, j), u), lerpf(_tem(i, j + 1), _tem(i + 1, j + 1), u), v)
 
 func _tem(i: int, j: int) -> float:
-	return _agua[clampi(j, 0, _mapa.fundo - 1) * _mapa.largura + clampi(i, 0, _mapa.largura - 1)]
+	return _agua[clampi(j, 0, _mapa.fundo_andar - 1) * _mapa.largura + clampi(i, 0, _mapa.largura - 1)]
 
 ## Superfície da água, ou null se o mapa não tem.
 func superficie(para_sol: Vector3, para_camera: Vector3) -> MeshInstance3D:
@@ -118,7 +154,7 @@ func superficie(para_sol: Vector3, para_camera: Vector3) -> MeshInstance3D:
 	mat.shader = load("res://jogo/cena/agua.gdshader")
 	mat.set_shader_parameter("mascara", _mascara)
 	mat.set_shader_parameter("ondas", Materiais.textura("agua_n"))
-	mat.set_shader_parameter("tamanho", Vector2(_mapa.largura, _mapa.fundo))
+	mat.set_shader_parameter("tamanho", Vector2(_mapa.largura, _mapa.fundo_andar))
 	mat.set_shader_parameter("meio", (para_sol + para_camera).normalized())
 	var m := MeshInstance3D.new()
 	m.mesh = plano

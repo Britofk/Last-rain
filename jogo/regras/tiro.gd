@@ -92,21 +92,128 @@ static func bate(m: Mapa, x: float, z: float, h: float) -> int:
 		return Bate.NADA
 	return Bate.FIRME if h < ALTURAS.get(tipo, 9.0) else Bate.NADA
 
+## Um tiro, do cano até onde parar. Visto de cima vai sempre reto; o que muda é o chão que ele acompanha:
+## entrando de frente numa escada, sobe ou desce com ela; por cima do vão, passa reto; no lado dela, bate.
+class Trajeto:
+	var m: Mapa
+	var a: Dictionary
+	var forca: float
+	var direcao: float
+	## Até onde já foi, em metros.
+	var d := 0.0
+	## Blocos de vidro que a bala atravessou no último trecho.
+	var vidros := []
+	# De onde saiu, visto de cima, como em Mapa.no_mundo.
+	var _x: float
+	var _z: float
+	## [distância, altura do chão que acompanha, andar], a cada mudança.
+	var _marcos := []
+	var _na_rampa: bool
+
+	func _init(mapa: Mapa, arma_: Dictionary, forca_: float, x: float, z: float, direcao_: float) -> void:
+		m = mapa
+		a = arma_
+		forca = forca_
+		direcao = direcao_
+		_x = x
+		_z = z - m.andar(z) * m.fundo_andar
+		_marcos.append([0.0, m.altura(x, z), m.andar(z)])
+		_na_rampa = m.na_escada(x, z)
+
+	func _marco(onde: float) -> Array:
+		var i := _marcos.size() - 1
+		while i > 0 and _marcos[i][0] > onde:
+			i -= 1
+		return _marcos[i]
+
+	## Altura do projétil a "onde" metros, contada do térreo.
+	func altura_em(onde: float) -> float:
+		return _marco(onde)[1] + Tiro.altura(a, forca, onde)
+
+	## Ponto do mapa, já no andar certo.
+	func ponto(onde: float) -> Vector2:
+		return Vector2(_x + sin(direcao) * onde, _z + cos(direcao) * onde + _marco(onde)[2] * m.fundo_andar)
+
+	## Ponto da cena.
+	func no_mundo(onde: float) -> Vector3:
+		return Vector3(_x + sin(direcao) * onde, altura_em(onde), _z + cos(direcao) * onde)
+
+	## Distância em que acerta um corpo neste ponto do mapa (INF se passa longe), sem olhar a altura.
+	func acerta(cx: float, cz: float, raio: float = CORPO.raio) -> float:
+		return Tiro.acerta(_x, _z, direcao, cx, cz - m.andar(cz) * m.fundo_andar, raio)
+
+	## Avança até "ate" metros e devolve no que bateu; "d" fica onde parou. "fantasma": só acompanha o chão, sem bater em nada.
+	func avancar(ate: float, fantasma := false) -> int:
+		vidros = []
+		var de := d
+		var n := maxi(1, ceili((ate - de) / PASSO))
+		var ao := Vector2(sin(direcao), cos(direcao))
+		for i in range(1, n + 1):
+			var antes := d
+			d = lerpf(de, ate, i / float(n))
+			if m._escadas and not _acompanhar(antes) and not fantasma:
+				return Bate.FIRME
+			if fantasma:
+				continue
+			var piso: int = _marcos[-1][2]
+			var p := Vector2(_x, _z + piso * m.fundo_andar) + ao * d
+			if m.andar(p.y) != piso: # saiu pela borda do mapa
+				return Bate.FIRME
+			var b := Tiro.bate(m, p.x, p.y, _marcos[-1][1] + Tiro.altura(a, forca, d) - piso * Regras.ALTURA_ANDAR)
+			if b == Bate.VIDRO and a.has("bala"):
+				var bloco := floori(p.y) * m.largura + floori(p.x)
+				if not bloco in vidros:
+					vidros.append(bloco)
+			elif b:
+				return b
+		d = ate
+		return Bate.NADA
+
+	## Do ponto "antes" até "d": muda de andar pela escada. Falso se bateu no lado dela ou no piso.
+	func _acompanhar(antes: float) -> bool:
+		var chao: float = _marcos[-1][1]
+		var piso: int = _marcos[-1][2]
+		var de := ponto(antes)
+		var para := ponto(d)
+		var estava := m.na_escada(de.x, de.y)
+		var esta := m.na_escada(para.x, para.y)
+		var h := chao + Tiro.altura(a, forca, d)
+		var livre := true
+		if esta and not estava and m.de_ponta(para.x, para.y, de.x, de.y):
+			_na_rampa = true
+			para.y -= piso * m.fundo_andar
+			piso = 0
+		elif estava and not esta and piso == 0:
+			var k := m.ao_longo(de.x, de.y, para.x, para.y)
+			if _na_rampa and k <= 0:
+				chao = 0.0
+			elif _na_rampa and k >= 1:
+				chao = Regras.ALTURA_ANDAR
+				piso = 1
+			elif h >= Regras.ALTURA_ANDAR: # por cima do lado, já na altura do andar de cima
+				piso = 1
+			else:
+				livre = k < 1
+			_na_rampa = false
+		if esta and piso == 0:
+			if _na_rampa:
+				chao = m.altura(para.x, para.y)
+			elif m.altura(para.x, para.y) > h:
+				livre = false
+		if piso == 1 and not esta and h < Regras.ALTURA_ANDAR and chao < Regras.ALTURA_ANDAR:
+			livre = false
+		if chao != _marcos[-1][1] or piso != _marcos[-1][2]:
+			_marcos.append([d, chao, piso])
+		return livre
+
 ## Caminho de "de" até "ate" metros. Devolve [distância em que para, o que bateu]. "vidros" recebe os blocos de vidro que a bala atravessou.
 static func trecho(m: Mapa, a: Dictionary, forca: float, x: float, z: float, direcao: float, de: float, ate: float, vidros := []) -> Array:
-	var ao := Vector2(sin(direcao), cos(direcao))
-	var n := maxi(1, ceili((ate - de) / PASSO))
-	for i in range(1, n + 1):
-		var d := lerpf(de, ate, i / float(n))
-		var p := Vector2(x, z) + ao * d
-		var b := bate(m, p.x, p.y, altura(a, forca, d))
-		if b == Bate.VIDRO and a.has("bala"):
-			var bloco := floori(p.y) * m.largura + floori(p.x)
-			if not bloco in vidros:
-				vidros.append(bloco)
-		elif b:
-			return [d, b]
-	return [ate, Bate.NADA]
+	var t := Trajeto.new(m, a, forca, x, z, direcao)
+	if de > 0.0:
+		t.avancar(de, true)
+	var b := t.avancar(ate)
+	vidros.append_array(t.vidros)
+	return [t.d, b]
 
 ## Até onde o tiro vai, sem contar os corpos no caminho.
 static func ate_onde(m: Mapa, a: Dictionary, forca: float, x: float, z: float, direcao: float) -> float:

@@ -52,6 +52,12 @@ func marcar(x: float, z: float, em_z: int) -> Geo:
 		eixo[i] = Vector2(em_z, 0)
 	return self
 
+## O andar de cima é montado mais ao sul, nas coordenadas do mapa; a marca vale onde a parede aparece na cena.
+func recuar_marca(quanto: float) -> Geo:
+	for i in uv.size():
+		uv[i].y -= quanto
+	return self
+
 func malha() -> ArrayMesh:
 	var m := ArrayMesh.new()
 	if v.is_empty():

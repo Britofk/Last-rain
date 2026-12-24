@@ -71,6 +71,8 @@ func sair_do_vao(px: float, pz: float, direcao: float) -> Vector2:
 ## A mão chega neste objeto? Portas alcançam mais longe, mas nunca através da parede.
 func alcanca(t: Mapa, px: float, pz: float, alcance := ALCANCE) -> bool:
 	var d := centro().distance_to(Vector2(px, pz))
+	if d <= ALCANCE_PORTA and not t.mesma_altura(px, pz, x + 0.5, z + 0.5): # do alto da escada não se alcança o térreo
+		return false
 	if d <= alcance:
 		return true
 	if tipo != "porta" or alcance < ALCANCE or d > ALCANCE_PORTA:

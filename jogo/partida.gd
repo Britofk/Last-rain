@@ -16,6 +16,8 @@ const FAZENDO := ["", "Vasculhando", "Comendo", "Bebendo", "Tratando a ferida", 
 class Corpo:
 	var boneco: Boneco
 	var trilha := Trilha.new()
+	## Onde está no mapa, para as contas. O boneco fica no lugar da cena, na altura do andar.
+	var chao := Vector2.ZERO
 	var nova := true
 	var acao := 0
 	var antes := {}
@@ -82,6 +84,9 @@ func _ready() -> void:
 	add_child(_voos)
 	add_child(_linha)
 	_voos.soar = som.tocar
+	_voos.cenario = cenario
+	_no_chao.cenario = cenario
+	som.mapa = cenario.terreno
 	_saque = Itens.recipientes(cenario.mapa)
 	_moveis = Movel.listar(cenario.mapa)
 	Rede.passou.connect(_ler_estado)
@@ -190,7 +195,7 @@ func _ler_jogador(c: Corpo, j: Estado.Jogador, eu: bool) -> void:
 	var b := c.boneco
 	var aqui := Vector2(j.x, j.z)
 	var toca := func(nome: String, volume := 1.0, alcance := 16.0) -> void: som.tocar(nome, aqui, volume, alcance)
-	c.trilha.receber(Rede.estado.tick, j.x, j.y, j.z, j.direcao)
+	c.trilha.receber(Rede.estado.tick, cenario.terreno.no_mundo(j.x, j.z) + Vector3.UP * j.y, aqui, j.direcao)
 	if c.acao != j.acao:
 		var antes := c.acao
 		var acao := j.acao
@@ -250,8 +255,8 @@ func _ler_jogador(c: Corpo, j: Estado.Jogador, eu: bool) -> void:
 		_depois(func() -> void:
 			b.bracos.atirou()
 			toca.call({ arco = "arco_solta", besta = "besta" }.get(arma_de_tiro, "tiro_" + arma_de_tiro), 1, 45 if Tiro.arma(arma_de_tiro).has("bala") else 16)
-			if Tiro.arma(arma_de_tiro).has("bala"):
-				_voos.clarao(aqui.x, aqui.y, direcao))
+			if Tiro.arma(arma_de_tiro).has("bala") and cenario.a_vista(aqui.x, aqui.y):
+				_voos.clarao(cenario.terreno.no_mundo(aqui.x, aqui.y), direcao))
 		if arma_de_tiro == "espingarda":
 			_depois(toca.bind("bomba", 0.9, 12), 0.45)
 	if c.mudou(j, "gestos"):
@@ -269,7 +274,6 @@ func _ler_jogador(c: Corpo, j: Estado.Jogador, eu: bool) -> void:
 			hud.doer()
 	if not j.vida:
 		b.cair()
-	b.visible = not j.virou
 
 ## Só faz se ele ainda estiver na mesma tarefa.
 func _se(c: Corpo, tarefa: int, f: Callable) -> Callable:
@@ -281,7 +285,7 @@ func _se(c: Corpo, tarefa: int, f: Callable) -> Callable:
 func _ler_oco(c: Corpo, o: Estado.Oco) -> void:
 	var b := c.boneco
 	var aqui := Vector2(o.x, o.z)
-	c.trilha.receber(Rede.estado.tick, o.x, 0, o.z, o.direcao)
+	c.trilha.receber(Rede.estado.tick, cenario.terreno.no_mundo(o.x, o.z), aqui, o.direcao)
 	if c.acao != o.acao:
 		var acao := o.acao
 		c.acao = acao
@@ -374,6 +378,18 @@ func _ler_construcoes(novas: Dictionary) -> void:
 		if _construcoes[bloco].tipo == "bau":
 			_saque.append(Itens.novo_bau(bloco, cenario.mapa.largura))
 
+## Dá para ver um ponto do mapa a partir do outro? De um andar para o outro, só pela escada, pelo vão ou a céu aberto.
+func _enxerga(de: Vector2, para: Vector2) -> bool:
+	var t := cenario.terreno
+	if t.visao_livre(de.x, de.y, para.x, para.y):
+		return true
+	if t.andar(de.y) == t.andar(para.y):
+		return false
+	var cima := Vector2(0, t.fundo_andar)
+	var baixo := de if t.andar(para.y) else para
+	baixo += cima
+	return t.tipo("chao", floori(baixo.x), floori(baixo.y)) == "" and t.visao_livre(baixo.x, baixo.y, para.x if baixo.x == de.x else de.x, maxf(de.y, para.y))
+
 func _meio(bloco: int) -> Vector2:
 	return Vector2(bloco % cenario.mapa.largura + 0.5, bloco / cenario.mapa.largura + 0.5)
 
@@ -419,10 +435,15 @@ func _process(dt: float) -> void:
 			continue
 		var p := c.trilha.em(t)
 		c.boneco.position = p.pos
+		c.chao = p.chao
+		_na_escada(c)
+		if id != Rede.eu:
+			_aparecer(c, cenario.a_vista(p.chao.x, p.chao.y), dt)
+		c.boneco.visible = not j.virou and (id == Rede.eu or c.visto > 0.02)
 		if c.nova:
 			c.nova = false
 			c.boneco.rotation.y = p.direcao
-		var meu_alvo: float = _mirar(j, p.pos, dt) if id == Rede.eu else INF
+		var meu_alvo: float = _mirar(j, p, dt) if id == Rede.eu else INF
 		c.boneco.virar(p.direcao if meu_alvo == INF else meu_alvo, dt * (1.0 if meu_alvo == INF else 1.6))
 		_mover_bracos(c, j, servidor, id == Rede.eu)
 		if j.tarefa and not c.boneco.ocupado():
@@ -433,18 +454,19 @@ func _process(dt: float) -> void:
 			if n > c.marteladas:
 				c.marteladas = n
 				c.boneco.tocar("Slash", 1.7)
-				som.tocar("martelo", Vector2(p.pos.x, p.pos.z), 0.9, 24)
+				som.tocar("martelo", p.chao, 0.9, 24)
 		c.boneco.animar(dt)
 		if id == Rede.eu:
-			aqui = Vector2(p.pos.x, p.pos.z)
+			aqui = p.chao
 			olhar = c.boneco.rotation.y
 			hud.tarefa(FAZENDO[j.tarefa], clampf((servidor / Regras.PASSO - j.tarefa_em) / maxf(1, j.tarefa_dura), 0, 1))
-			palco.mirar(aqui.x, aqui.y, true, _ultimo.anda() and not entrada.arrastando)
+			palco.mirar(Vector3(p.pos.x, cenario.terreno.altura(aqui.x, aqui.y), p.pos.z), true, _ultimo.anda() and not entrada.arrastando)
 			c.olhos.position = p.pos + Vector3(1.3, 2.2, 1.3)
 			c.olhos.light_energy = 0.8 * (1 - Regras.claridade(Rede.estado.minutos))
 			_dentro = cenario.atualizar(aqui, Vector2(palco.centro.x, palco.centro.z))
 			som.ouvir(aqui.x, aqui.y)
 		_pisar(c, j)
+	_no_chao.mostrar()
 	_voos.atualizar(Rede.estado.tiros, t)
 	cenario.esquadrias.animar(dt)
 	palco.atualizar(dt)
@@ -455,12 +477,12 @@ func _process(dt: float) -> void:
 	som.fundo("mata", (0.25 + 0.75 * dia) * (1 - 0.7 * chuva))
 	som.fundo("chuva", chuva * (0.45 if _dentro else 1.0))
 	som.fundo("grilos", (1 - dia) * (1 - chuva) * (0.35 if _dentro else 1.0))
-	som.fundo("agua", maxf(0, 1 - cenario.ate_a_agua(aqui) / 13))
+	som.fundo("agua", maxf(0, 1 - cenario.ate_a_agua(Vector2(palco.centro.x, palco.centro.z)) / 13))
 	for id: String in _corpos: # depois da câmera, para os nomes acompanharem este quadro
 		var c: Corpo = _corpos[id]
 		var j: Estado.Jogador = Rede.estado.jogadores.get(id)
 		c.etiqueta.visible = j != null and j.vida > 0
-		c.etiqueta.modulate.a = 1.0 if j and j.conectado else 0.5
+		c.etiqueta.modulate.a = 1.0 if j and j.conectado and (id == Rede.eu or c.visto > 0.5) else 0.5
 		c.etiqueta.position = palco.camera.unproject_position(c.boneco.position + Vector3.UP * 2) - Vector2(c.etiqueta.size.x / 2, c.etiqueta.size.y)
 	if servidor > _dica_em:
 		_dica_em = servidor + 0.12
@@ -474,13 +496,15 @@ func _mostrar_ocos(dt: float, t: float, eu: Estado.Jogador, aqui: Vector2, olhar
 		if not o:
 			continue
 		var p := c.trilha.em(t)
-		var pos := Vector2(p.pos.x, p.pos.z)
-		var d := pos.distance_to(aqui)
+		var pos := p.chao
+		c.chao = pos
+		var rumo := cenario.terreno.rumo(aqui.x, aqui.y, pos.x, pos.y)
+		var d := rumo.length()
 		# Só se vê o que o personagem veria: nada atrás de parede, e pouco atrás da nuca.
-		var vejo := not eu or not eu.vida or (d < VISTA and (d < NUCA or Regras.entre_angulos(atan2(pos.x - aqui.x, pos.y - aqui.y), olhar) < 1.75) and cenario.terreno.visao_livre(aqui.x, aqui.y, pos.x, pos.y))
-		c.visto = float(vejo) if c.nova else clampf(c.visto + (dt * 5 if vejo else -dt * 2.5), 0, 1)
+		var vejo := not eu or not eu.vida or (d < VISTA and (d < NUCA or Regras.entre_angulos(atan2(rumo.x, rumo.y), olhar) < 1.75) and _enxerga(aqui, pos))
+		_aparecer(c, vejo and cenario.a_vista(pos.x, pos.y), dt)
 		var b := c.boneco
-		b.visible = c.visto > 0.02 and pos.distance_to(centro) < VISTA
+		b.visible = c.visto > 0.02 and Vector2(p.pos.x, p.pos.z).distance_to(centro) < VISTA
 		b.position = p.pos
 		if c.nova:
 			c.nova = false
@@ -493,11 +517,27 @@ func _mostrar_ocos(dt: float, t: float, eu: Estado.Jogador, aqui: Vector2, olhar
 			if d < 14:
 				_arrastar_pes(c, pos)
 		if b.visible:
-			b.opacidade(c.visto)
+			_na_escada(c)
 			b.virar(p.direcao, dt * 0.5)
 			b.animar(dt)
 
-## Um som de passo a cada distância andada, conforme o chão.
+## Aparece ou some aos poucos.
+func _aparecer(c: Corpo, vejo: bool, dt: float) -> void:
+	c.visto = float(vejo) if c.nova else clampf(c.visto + (dt * 5 if vejo else -dt * 2.5), 0, 1)
+	c.boneco.opacidade(c.visto)
+
+## Conta ao corpo em que ponto da escada ele está, para os pés caírem nos degraus.
+func _na_escada(c: Corpo) -> void:
+	var m := cenario.terreno
+	var k := m.subida(c.chao.x, c.chao.y)
+	if k < 0:
+		c.boneco.na_escada(Vector2.ZERO)
+		return
+	var bloco := floori(c.chao.y) * m.largura + floori(c.chao.x)
+	var lance := float(m._escadas[bloco][1])
+	c.boneco.na_escada(Vector2(Mapa.SOBE[m.degrau[bloco]]), k * lance, lance)
+
+## Um som de passo a cada distância andada, conforme o chão. Na escada, um por degrau.
 func _pisar(c: Corpo, j: Estado.Jogador) -> void:
 	var pos := Vector2(c.boneco.position.x, c.boneco.position.z)
 	var d := pos.distance_to(c.pisou)
@@ -506,17 +546,19 @@ func _pisar(c: Corpo, j: Estado.Jogador) -> void:
 		return
 	c.andou += d
 	var correndo := j.acao == A.CORRER
-	if c.andou < (1.35 if correndo else 0.78 if j.acao == A.ANDAR else 0.6):
+	var na_escada := cenario.terreno.na_escada(c.chao.x, c.chao.y)
+	if c.andou < (Boneco.DEGRAU.x if na_escada else 1.35 if correndo else 0.78 if j.acao == A.ANDAR else 0.6):
 		return
 	c.andou = 0
-	var nome: String = { moita = "passo_moita", piso = "passo_casa", terra = "passo_terra", grama = "passo_grama" }.get(cenario.solo(pos.x, pos.y), "passo_rua")
-	som.tocar(nome, pos, 0.8 if correndo else 0.4 if j.acao == A.ANDAR else 0.12, 20 if correndo else 12, 1.08 if correndo else 0.95)
+	var nome: String = { moita = "passo_moita", piso = "passo_casa", terra = "passo_terra", grama = "passo_grama" }.get(cenario.solo(c.chao.x, c.chao.y), "passo_rua")
+	som.tocar(nome, c.chao, 0.8 if correndo else 0.4 if j.acao == A.ANDAR else 0.12, 20 if correndo else 12, 1.08 if correndo else 0.95)
 	if correndo:
-		som.tocar("pano", pos, 0.14)
+		som.tocar("pano", c.chao, 0.14)
 
 func _arrastar_pes(c: Corpo, pos: Vector2) -> void:
-	c.andou += pos.distance_to(c.pisou)
-	c.pisou = pos
+	var aqui := Vector2(c.boneco.position.x, c.boneco.position.z)
+	c.andou += aqui.distance_to(c.pisou)
+	c.pisou = aqui
 	if c.andou >= 0.7:
 		c.andou = 0
 		som.tocar({ piso = "passo_casa", asfalto = "passo_terra" }.get(cenario.solo(pos.x, pos.y), "passo_grama"), pos, 0.35, 9, 0.75)
@@ -532,7 +574,7 @@ func _aconselhar() -> void:
 		return
 	var c := _ultimo
 	var v := Movimento.achar_travessia(cenario.terreno, eu.x, eu.z, c.dx if c.anda() else sin(eu.direcao), c.dz if c.anda() else cos(eu.direcao))
-	if v:
+	if v and not cenario.terreno.junto_da_escada(eu.x, eu.z) and not cenario.terreno.junto_da_escada(v.x1, v.z1): # ali o servidor não deixa
 		var j := cenario.esquadrias.obter(v.bloco)
 		d.append(["Espaço", "passar por cima" if not j else "pular a janela (os cacos cortam)" if _estado(j) == Regras.JANELA.quebrada else "pular a janela"])
 	var a := _alvo(eu)
@@ -601,7 +643,7 @@ func _alvo(eu: Estado.Jogador) -> Dictionary:
 	var perto := INF
 	for id: String in Rede.estado.chao:
 		var i: Estado.Item = Rede.estado.chao[id]
-		var d := Vector2(i.x - eu.x, i.z - eu.z).length()
+		var d := t.rumo(eu.x, eu.z, i.x, i.z).length()
 		if d < perto and Itens.alcanca_chao(t, i.x, i.z, eu.x, eu.z):
 			perto = d
 			item = { item = i, id = id }
@@ -664,22 +706,28 @@ func _atacar(ponto: Vector2) -> void:
 	if ponto != Vector2.INF and Tiro.arma(eu.tipo_na_mao()):
 		_apontar(eu)
 		return
-	var aqui := Vector2(_corpos[Rede.eu].boneco.position.x, _corpos[Rede.eu].boneco.position.z)
-	var alvo := Vector2.INF
+	var aqui: Vector2 = _corpos[Rede.eu].chao
+	var direcao := eu.direcao
 	if ponto != Vector2.INF:
-		alvo = palco.no_mundo(ponto)
+		var ao := _apontado(ponto)
+		direcao = atan2(ao.x - _corpos[Rede.eu].boneco.position.x, ao.y - _corpos[Rede.eu].boneco.position.z)
 	else:
+		var t := cenario.terreno
+		var alvo := Vector2.INF
 		var perto: float = Itens.arma(eu.tipo_na_mao()).get("alcance", Regras.SOCO.alcance) + 1
 		for id: String in _ocos:
-			var p := Vector2(_ocos[id].boneco.position.x, _ocos[id].boneco.position.z)
-			if _ocos[id].vivo and p.distance_to(aqui) < perto and cenario.terreno.visao_livre(aqui.x, aqui.y, p.x, p.y):
-				perto = p.distance_to(aqui)
+			var p: Vector2 = _ocos[id].chao
+			var d := t.rumo(aqui.x, aqui.y, p.x, p.y).length()
+			if _ocos[id].vivo and d < perto and t.visao_livre(aqui.x, aqui.y, p.x, p.y):
+				perto = d
 				alvo = p
 		if alvo == Vector2.INF:
 			var o := Movel.perto(cenario.terreno, _moveis, aqui.x, aqui.y, eu.direcao, 1.2)
 			if o:
 				alvo = o.centro()
-	Rede.pedir("atacar", { direcao = eu.direcao if alvo == Vector2.INF else atan2(alvo.x - aqui.x, alvo.y - aqui.y) })
+		if alvo != Vector2.INF:
+			direcao = t.angulo(aqui.x, aqui.y, alvo.x, alvo.y)
+	Rede.pedir("atacar", { direcao = direcao })
 
 # ---------- atirar ----------
 
@@ -726,13 +774,24 @@ func _atirar() -> void:
 		Rede.pedir("atirar", { direcao = _direcao_do_ponteiro() })
 		_soltar_mira()
 
+## O lugar da cena para onde se aponta: o piso de cima, se ele está à vista, o degrau ou o chão, o que vier primeiro.
+func _apontado(ponto: Vector2) -> Vector2:
+	var t := cenario.terreno
+	if t.fundo_andar:
+		for i in range(27, 0, -1):
+			var p := palco.no_mundo(ponto, 0.8 + i * 0.1)
+			var cima := p.y + t.fundo_andar
+			if t.altura(p.x, cima if cenario.a_vista(p.x, cima) else p.y) > i * 0.1 - 0.05:
+				return p
+	return palco.no_mundo(ponto, 0.8)
+
 func _direcao_do_ponteiro() -> float:
 	var b: Boneco = _corpos[Rede.eu].boneco
-	var p := palco.no_mundo(entrada.ponteiro)
+	var p := _apontado(entrada.ponteiro)
 	return atan2(p.x - b.position.x, p.y - b.position.z)
 
 ## A cada quadro com a arma apontada: linha pontilhada, medidor e câmera. Devolve para onde olhar, ou INF sem mirar.
-func _mirar(j: Estado.Jogador, pos: Vector3, dt: float) -> float:
+func _mirar(j: Estado.Jogador, p: Trilha.Pose, dt: float) -> float:
 	if _mira.is_empty():
 		return INF
 	var passou := Rede.agora() - float(_mira.desde)
@@ -756,8 +815,8 @@ func _mirar(j: Estado.Jogador, pos: Vector3, dt: float) -> float:
 	var corpos := []
 	for id: String in _ocos:
 		if _ocos[id].vivo and _ocos[id].visto > 0.5:
-			corpos.append(Vector2(_ocos[id].boneco.position.x, _ocos[id].boneco.position.z))
-	var fim := _linha.mostrar(cenario.terreno, tipo, forca, pos.x, pos.z, direcao, _ultimo.anda(), corpos, dt)
+			corpos.append(_ocos[id].chao)
+	var fim := _linha.mostrar(cenario.terreno, tipo, forca, p.chao.x, p.chao.y, direcao, _ultimo.anda(), corpos, dt)
 	hud.medidor.mostrar(entrada.ponteiro, tipo == "arco", forca, fim.metros, cansado)
 	palco.espiar((palco.no_mundo(entrada.ponteiro) - Vector2(palco.centro.x, palco.centro.z)) * 0.6)
 	return direcao

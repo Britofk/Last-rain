@@ -1,10 +1,13 @@
 /**
- * Gera a Vila do Calado (192 × 192) no formato do Tiled, em mapas/vila.tmj.
+ * Gera a Vila do Calado (192 × 192, com dois andares) no formato do Tiled, em mapas/vila.tmj.
  * Uso: npm run vila            cria os arquivos que faltam
  *      npm run vila -- --refazer  substitui o mapa (perde o que foi editado no Tiled)
  *
  * As casas são as do interior do Brasil: o telhado, a varanda e o andar de cima vêm de arte/modelos/predios.glb (ver assets/predios.mjs);
  * aqui entram o térreo, os cômodos e os móveis. Toda planta é desenhada com a frente para baixo (sul) e girada para a rua do lote.
+ *
+ * O andar de cima fica na mesma grade, 192 blocos mais abaixo: o bloco (x, z) dele é (x, z + 192). Só há piso dentro das casas que têm andar.
+ * Uma escada são quatro blocos em linha reta, repetidos nos dois andares; em cima, eles são o vão.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { conjunto, DEFS, imagem, mapaTiled, type Def, type Obj } from "./comum";
@@ -33,17 +36,23 @@ const PECAS: Def[] = [
   ["arvore_praca", [70, 120, 60], { bloqueia: true }],
   ["jardineira", [190, 110, 110], { bloqueia: true, pulavel: true }],
   ["guarda_sol", [230, 190, 90], { bloqueia: true }],
+  // Para onde cada escada sobe: leste, oeste, sul e norte. Não bloqueia: é o mapa que barra os lados (ver Mapa.cabe).
+  ["escada_l", [150, 104, 62]], ["escada_o", [150, 104, 62]], ["escada_s", [150, 104, 62]], ["escada_n", [150, 104, 62]],
+  ["escrivaninha", [186, 150, 104], VASCULHA("escritorio")],
+  ["arquivo", [139, 151, 155], VASCULHA("escritorio")],
+  ["aparador", [186, 150, 104], { bloqueia: true }],
+  ["bandeira", [47, 138, 78], { bloqueia: true }],
 ];
 const T = Object.fromEntries(PECAS.map(([t], i) => [t, i + 1]));
 const OCUPA = JSON.parse(readFileSync(new URL("predios.json", import.meta.url), "utf8")) as Record<string, [number, number, number][]>;
 
 let semente = 47;
 const sorte = () => ((semente = (semente * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-const camada = () => new Array<number>(N * N).fill(0);
-const chao = camada().fill(T.grama), paredes = camada(), moveis = camada(), natureza = camada();
+const camada = () => new Array<number>(2 * N * N).fill(0);
+const chao = camada().fill(T.grama, 0, N * N), paredes = camada(), moveis = camada(), natureza = camada();
 /** Onde não nasce mato. */
 const limpo = new Uint8Array(N * N);
-const por = (c: number[], x: number, z: number, tipo: string) => { if (x >= 0 && z >= 0 && x < N && z < N) c[z * N + x] = T[tipo]; };
+const por = (c: number[], x: number, z: number, tipo: string) => { if (x >= 0 && z >= 0 && x < N && z < 2 * N) c[z * N + x] = T[tipo]; };
 const area = (c: number[], x: number, z: number, l: number, f: number, tipo: string) => { for (let j = z; j < z + f; j++) for (let i = x; i < x + l; i++) por(c, i, j, tipo); };
 const limpar = (x: number, z: number, l: number, f: number) => { for (let j = Math.max(0, z); j < Math.min(N, z + f); j++) for (let i = Math.max(0, x); i < Math.min(N, x + l); i++) limpo[j * N + i] = 1; };
 const zonas: Obj[] = [];
@@ -61,6 +70,8 @@ const GIRO: Record<Lado, number> = { S: 0, N: 180, L: 90, O: -90 };
 /** Um lote visto com a frente para o sul: u corre pela rua e v vai dos fundos até ela. */
 class Lote {
   constructor(readonly x: number, readonly z: number, readonly lado: Lado, readonly l: number, readonly f: number) {}
+  /** O mesmo lote, no andar de cima. */
+  acima() { return new Lote(this.x, this.z + N, this.lado, this.l, this.f); }
   /** Retângulo do lote -> retângulo do mapa. */
   leva(u: number, v: number, w = 1, h = 1): [number, number, number, number] {
     switch (this.lado) {
@@ -74,15 +85,26 @@ class Lote {
   por(c: number[], u: number, v: number, tipo: string) { const [x, z] = this.leva(u, v); por(c, x, z, tipo); }
   /** Móvel de w × h blocos: a peça fica no canto de menor x e z; o resto continua dela. */
   movel(u: number, v: number, tipo: string, w = 1, h = 1) { const r = this.leva(u, v, w, h); area(moveis, ...r, "resto"); por(moveis, r[0], r[1], tipo); }
+  /** Tipo da escada que, no desenho, sobe para o lado de "k". */
+  escada(k: string) {
+    const [x0, z0] = this.leva(5, 5), [x1, z1] = this.leva(5 + SOBE[k][0], 5 + SOBE[k][1]);
+    return x1 > x0 ? "escada_l" : x1 < x0 ? "escada_o" : z1 > z0 ? "escada_s" : "escada_n";
+  }
   livre(u: number, v: number) { const [x, z] = this.leva(u, v), i = z * N + x; return !paredes[i] && !moveis[i] && !natureza[i]; }
 }
 
-/** # parede, W janela, D porta de fora, d porta de dentro, _ vão aberto, . piso, espaço: fora. Maiúsculas continuam o móvel ao lado. */
+/**
+ * # parede, W janela, D porta de fora, d porta de dentro, _ vão aberto, . piso, espaço: fora, X estorvo.
+ * Escada: ^ sobe para os fundos, Y para a frente, > para a direita, < para a esquerda. Ela aparece igual nas linhas dos dois andares.
+ * Maiúsculas continuam o móvel ao lado.
+ */
+const SOBE: Record<string, [number, number]> = { "^": [0, -1], Y: [0, 1], ">": [1, 0], "<": [-1, 0] };
 const MOVEIS: Record<string, [string, number, number]> = {
   b: ["cama", 2, 2], n: ["criado", 1, 1], a: ["armario", 1, 1], e: ["estante", 1, 1], s: ["sofa", 2, 1], f: ["poltrona", 1, 1], v: ["tv", 1, 1], m: ["centro", 1, 1], t: ["mesa", 2, 2],
   g: ["geladeira", 1, 1], q: ["fogao", 1, 1], p: ["pia", 1, 1], k: ["balcao", 1, 1], u: ["banheira", 2, 1], o: ["vaso", 1, 1], l: ["lavatorio", 1, 1], w: ["lavadora", 1, 1], i: ["planta", 1, 1], x: ["caixa", 1, 1],
   "1": ["prateleira", 1, 1], "!": ["gondola", 1, 1], "2": ["geladeira_loja", 1, 1], "3": ["balcao_loja", 1, 1], "4": ["carteira", 1, 1], "$": ["mesinha", 1, 1], "5": ["lousa", 3, 1],
   j: ["banco_igreja", 3, 1], h: ["altar", 3, 1], "8": ["remedio", 1, 1], "9": ["maca", 1, 2],
+  r: ["escrivaninha", 2, 1], c: ["arquivo", 1, 1], A: ["aparador", 2, 1], y: ["bandeira", 1, 1], z: ["banco", 1, 1],
 };
 interface Planta {
   /** Nome em predios.glb. */
@@ -95,6 +117,8 @@ interface Planta {
   ladrilho?: [number, number, number, number][];
   /** Acabamento por fora: reboco, tabuado ou tijolo. */
   fora?: string;
+  /** Andar de cima, do mesmo tamanho; o ladrilho dele. "aberto": é uma laje ao ar livre, sem parede nem telhado. */
+  cima?: string[]; ladrilhoCima?: [number, number, number, number][]; aberto?: boolean;
 }
 const PLANTAS: Record<string, Planta> = {
   terrea: { modelo: "terrea", ladrilho: [[6, 0, 6, 5], [0, 6, 5, 3]], linhas: [
@@ -134,35 +158,61 @@ const PLANTAS: Record<string, Planta> = {
     "#v...#.o#",
     "#sS..#.l#",
     "##W#D##W#"] },
-  sobrado: { modelo: "sobrado", ladrilho: [[0, 0, 8, 4], [4, 4, 4, 4]], linhas: [
+  sobrado: { modelo: "sobrado", ladrilho: [[0, 0, 8, 5]], linhas: [
     "##W##W##",
-    "#gpq.tT#",
-    "#....TT#",
-    "W......W",
-    "##_##d##",
-    "#v..#.o#",
-    "#sS.#.l#",
-    "#W#D##W#"] },
-  dois_andares: { modelo: "dois_andares", ladrilho: [[4, 0, 4, 9], [0, 5, 4, 4]], linhas: [
-    "##W##W##",
-    "#bBn#gp#",
-    "#BB.#..#",
-    "W...d.qW",
-    "#a..#..#",
-    "##d##k.#",
-    "#o.l#..#",
-    "#..w#..#",
-    "##W##D##"] },
-  laje: { modelo: "laje", ladrilho: [[4, 0, 6, 5], [0, 5, 4, 4]], linhas: [
-    "##W###W###",
-    "#bBn#gpqk#",
-    "#BB.#....#",
-    "W...d..tTW",
-    "#a..#..TT#",
-    "##d###_###",
-    "#o.l#v..e#",
-    "#...#..sS#",
-    "##W###D#W#"] },
+    "#gpqk..#",
+    "#.....^#",
+    "W..$..^#",
+    "##_##.^#",
+    "#v..e.^#",
+    "#sS....#",
+    "#W#D##W#"], ladrilhoCima: [[0, 0, 5, 3]], cima: [
+    "########",
+    "#ol.d..#",
+    "#####.^#",
+    "W.a.d.^W",
+    "#...#.^#",
+    "#bB.##^#",
+    "#BB.n# #",
+    "###WW###"] },
+  dois_andares: { modelo: "dois_andares", ladrilho: [[0, 0, 8, 6], [0, 5, 4, 4]], linhas: [
+    "########",
+    "#.>>>>i#",
+    "#.....g#",
+    "W.tT..qW",
+    "#.TT..p#",
+    "#d###_##",
+    "#..#v.f#",
+    "#lo#e..#",
+    "##W##D##"], cima: [
+    "########",
+    "#i>>>>.#",
+    "#......#",
+    "##d##d##",
+    "#...#.a#",
+    "#a..#..W",
+    "#bB.#bB#",
+    "#BBn#BB#",
+    "#WW##W##"] },
+  laje: { modelo: "laje", corpo: [0, 0, 10, 9], partes: [[0, 0, 10, 9]], ladrilho: [[4, 0, 6, 5], [0, 5, 4, 4]], linhas: [
+    "##W###W### ",
+    "#bBn#gpqk# ",
+    "#BB.#....#^",
+    "W...d..tT#^",
+    "#a..#..TT#^",
+    "##d###_###^",
+    "#o.l#v..e# ",
+    "#...#..sS# ",
+    "##W###D#W# "], aberto: true, cima: [
+    ".......... ",
+    ".wlx...XX..",
+    ".......XX.^",
+    ".......XX.^",
+    "..........^",
+    "..........^",
+    ".......... ",
+    ".......... ",
+    "X....X...X "] },
   madeira: { modelo: "madeira", fora: "tabuado", ladrilho: [[0, 5, 4, 4]], linhas: [
     "##W###W##",
     "#bBn#gpq#",
@@ -184,36 +234,66 @@ const PLANTAS: Record<string, Planta> = {
     "##W##D####"] },
   colonial: { modelo: "colonial", ladrilho: [[5, 0, 7, 5]], linhas: [
     "##W###W##W##",
-    "#bB.n#lo#gp#",
-    "#BB..#..#..#",
-    "W....d..#.qW",
-    "#a...####..#",
-    "###d#####_##",
-    "#e........v#",
-    "W..tT......W",
-    "#..TT...sS.#",
-    "#W#W#D##W###"] },
-  geminados: { modelo: "geminados", ladrilho: [[0, 0, 12, 5]], linhas: [
-    "##W#####W###",
-    "#gpqk.#gpqk#",
-    "#.....#....#",
-    "WtT...#....W",
-    "#TT...#....#",
-    "###_######_#",
-    "#bB.v.#bB..#",
-    "#BB...#BB..#",
-    "#W#D#####D##"] },
+    "#..e.#lo#gp#",
+    "#^...#..#..#",
+    "#^tT.d..#.qW",
+    "#^TT.#..#..#",
+    "#^...####_##",
+    "#....e....v#",
+    "W....m.....W",
+    "#ff.....sS.#",
+    "#W#W#D##W###"], ladrilhoCima: [[8, 0, 4, 5]], cima: [
+    "###W###W####",
+    "#...#bBn#ol#",
+    "#^..#BB.#..W",
+    "#^..#a..#..#",
+    "W^..##d##d##",
+    "#^.........W",
+    "###d#__###d#",
+    "#bB.#..#bB.#",
+    "#BBn#ef#BBn#",
+    "#W#W##W##W##"] },
+  // Duas moradias iguais, uma o espelho da outra, com a escada encostada na parede do meio.
+  geminados: { modelo: "geminados", ladrilho: [[0, 0, 13, 6]], linhas: [
+    "##W#######W##",
+    "#gpq.k#k.qpg#",
+    "#....^#^....#",
+    "WtT..^#^..tTW",
+    "#TT..^#^..TT#",
+    "####.^#^.####",
+    "#v....#....v#",
+    "#sS...#...sS#",
+    "#W#D#####D#W#"], ladrilhoCima: [[0, 0, 4, 4], [9, 0, 4, 4]], cima: [
+    "#############",
+    "#lo#..#..#ol#",
+    "#..d.^#^.d..#",
+    "####.^#^.####",
+    "W..d.^#^.d..W",
+    "#.a##^#^##n.#",
+    "#.bB# # #bB.#",
+    "#nBB# # #BBa#",
+    "##WW#####WW##"] },
   comercio: { modelo: "comercio", ladrilho: [[4, 0, 8, 4], [0, 4, 12, 6]], linhas: [
-    "##W####W##W#",
-    "#bBn#gpqk#o#",
-    "#BB.#....#l#",
-    "W...d....d.#",
+    "#######W##W#",
+    "#.>>>>gpq#o#",
+    "#........#l#",
+    "W.e......d.#",
     "#####_######",
     "#1.!...1..2#",
     "#!.1...!..2#",
     "#1.!......2#",
     "#......33..#",
-    "#___##D##W##"] },
+    "#___##D##W##"], ladrilhoCima: [[7, 0, 5, 4]], cima: [
+    "############",
+    "#i>>>>.#ol.#",
+    "#......d...W",
+    "##d##__#####",
+    "#a..#.e#a..#",
+    "#...#..d...#",
+    "#...#v.#...W",
+    "#bB.#..#.bB#",
+    "#BBn#sS#nBB#",
+    "#WW###W##WW#"] },
   igreja: { modelo: "igreja", corpo: [0, 0, 13, 13], partes: [[0, 0, 13, 13], [12, 0, 4, 5], [4, 12, 5, 5]], linhas: [
     "#####W#W######W#",
     "#....hHH....#.a#",
@@ -232,6 +312,37 @@ const PLANTAS: Record<string, Planta> = {
     "    W...W       ",
     "    #...#       ",
     "    ##D##       "] },
+  prefeitura: { modelo: "prefeitura", ladrilho: [[0, 0, 6, 5], [12, 0, 6, 5]], linhas: [
+    "##################",
+    "#gpqk#i....i#lolo#",
+    "#....d......d....#",
+    "#$..$#..^^..#....W",
+    "######..^^..######",
+    "#rRc.#..^^..#crR.W",
+    "#....d..^^..d....#",
+    "#rR..#......#.rR.W",
+    "#....#......#....#",
+    "#e.e.#iz..zi#.e.e#",
+    "##W#W###DD###W#W##"], cima: [
+    "##################",
+    "#e..e#i....i#cccc#",
+    "#....#......d....#",
+    "#.tT.#..^^..#c..cW",
+    "#.TT.#..^^..######",
+    "#....d..^^..d...cW",
+    "#.tT.#..^^..#....#",
+    "#.TT.#......#.rR.W",
+    "#....#......#....#",
+    "#yAR.#iz..zi#y..e#",
+    "##W#W###WW###W#W##"] },
+  loja_posto: { modelo: "posto_combustivel", ladrilho: [[0, 0, 10, 7]], linhas: [
+    "##########",
+    "#222222#o#",
+    "#......#l#",
+    "W.1!1..d.#",
+    "#......###",
+    "#1!....3i#",
+    "#WW#D#WWW#"] },
   farmacia: { modelo: "farmacia", ladrilho: [[0, 0, 18, 9]], linhas: [
     "###W###W###W###W##",
     "#9.9.#88888#gpk..#",
@@ -287,6 +398,7 @@ function barrar(modelo: string, lado: Lado, cx: number, cz: number, tudo = false
   const n = new Map<number, [number, number]>();
   for (const [a, b, alto] of OCUPA[modelo] ?? []) {
     const p = (a + 0.5) / 2, q = (b + 0.5) / 2, [x, z] = lado === "S" ? [p, q] : lado === "N" ? [-p, -q] : lado === "L" ? [q, -p] : [-q, p];
+    if (cx + x < 0 || cx + x >= N) continue; // passaria para a outra ponta da linha
     const i = Math.floor(cz + z) * N + Math.floor(cx + x), v = n.get(i) ?? [0, 0];
     n.set(i, [v[0] + 1, v[1] + alto]);
   }
@@ -299,19 +411,46 @@ function construir(nome: string, planta: Planta, lote: Lote, u0: number, v0: num
   const partes = planta.partes ?? [[0, 0, l, f] as [number, number, number, number]];
   for (const [u, v, w, h] of partes) lote.area(chao, u0 + u, v0 + v, w, h, "piso");
   for (const [u, v, w, h] of planta.ladrilho ?? []) lote.area(chao, u0 + u, v0 + v, w, h, "ladrilho");
+  erguer(nome, linhas, lote, u0, v0);
+  const props = { grupo: nome, cor: c.cor, porta: c.porta, barra: c.barra ?? c.cor, fora: planta.fora ?? "reboco" };
+  for (const [u, v, w, h] of partes) { const r = lote.leva(u0 + u, v0 + v, w, h); zonas.push({ name: nome, type: "interior", x: r[0], y: r[1], w: r[2], h: r[3], props }); }
+  if (planta.cima) subir(nome, planta, lote.acima(), u0, v0, props);
+  const [u, v, w, h] = planta.corpo ?? [0, 0, l, f], r = lote.leva(u0 + u, v0 + v, w, h);
+  zonas.push({ name: nome, type: "predio", x: r[0], y: r[1], w: r[2], h: r[3], props: { modelo: planta.modelo, giro: GIRO[lote.lado], grupo: nome, cor: c.cor } });
+  barrar(planta.modelo, lote.lado, r[0] + r[2] / 2, r[1] + r[3] / 2);
+  limpar(...lote.leva(u0 - 1, v0 - 1, (planta.modelo === "geminados" ? 12 : l) + 2, f + 2)); // os geminados cresceram um bloco; o mato ao lado continua como era
+}
+/** Paredes e móveis de um andar, a partir do desenho. */
+function erguer(nome: string, linhas: string[], lote: Lote, u0: number, v0: number) {
+  const l = linhas[0].length;
   linhas.forEach((linha, v) => {
     if (linha.length !== l) throw new Error(`${nome}: linha ${v} com ${linha.length} blocos, esperado ${l}: ${linha}`);
     [...linha].forEach((k, u) => {
       if (k === "#") lote.por(paredes, u0 + u, v0 + v, "parede"); else if (k === "W") lote.por(paredes, u0 + u, v0 + v, "janela");
-      else if (k === "D" || k === "d") lote.por(paredes, u0 + u, v0 + v, "porta"); else if (MOVEIS[k]) { const [t, w, h] = MOVEIS[k]; if (t !== "maca" || linhas[v - 1][u] !== "9") lote.movel(u0 + u, v0 + v, t, w, h); }
+      else if (k === "D" || k === "d") lote.por(paredes, u0 + u, v0 + v, "porta"); else if (k === "X") lote.por(moveis, u0 + u, v0 + v, "estorvo");
+      else if (SOBE[k]) lote.por(moveis, u0 + u, v0 + v, lote.escada(k));
+      else if (MOVEIS[k]) { const [t, w, h] = MOVEIS[k]; if (t !== "maca" || linhas[v - 1][u] !== "9") lote.movel(u0 + u, v0 + v, t, w, h); }
     });
   });
-  const props = { grupo: nome, cor: c.cor, porta: c.porta, barra: c.barra ?? c.cor, fora: planta.fora ?? "reboco" };
-  for (const [u, v, w, h] of partes) { const r = lote.leva(u0 + u, v0 + v, w, h); zonas.push({ name: nome, type: "interior", x: r[0], y: r[1], w: r[2], h: r[3], props }); }
-  const [u, v, w, h] = planta.corpo ?? [0, 0, l, f], r = lote.leva(u0 + u, v0 + v, w, h);
-  zonas.push({ name: nome, type: "predio", x: r[0], y: r[1], w: r[2], h: r[3], props: { modelo: planta.modelo, giro: GIRO[lote.lado], grupo: nome, cor: c.cor } });
-  barrar(planta.modelo, lote.lado, r[0] + r[2] / 2, r[1] + r[3] / 2);
-  limpar(...lote.leva(u0 - 1, v0 - 1, l + 2, f + 2));
+}
+/** O andar de cima, conferindo se as escadas batem com as do térreo e têm por onde entrar e sair. */
+function subir(nome: string, planta: Planta, lote: Lote, u0: number, v0: number, props: Obj["props"]) {
+  const { linhas, cima = [] } = planta, l = linhas[0].length;
+  if (cima.length !== linhas.length || cima[0].length !== l) throw new Error(`${nome}: o andar de cima não tem o tamanho do térreo`);
+  const livre = (k: string | undefined) => k === "." || k === " ";
+  cima.forEach((linha, v) => [...linha].forEach((k, u) => {
+    const baixo = linhas[v][u], d = SOBE[k] ?? SOBE[baixo];
+    if (d) {
+      if (k !== baixo) throw new Error(`${nome}: a escada em ${u},${v} não é a mesma nos dois andares`);
+      const [antes, depois] = [linhas[v - d[1]]?.[u - d[0]], cima[v + d[1]]?.[u + d[0]]];
+      if (antes !== k && !livre(antes)) throw new Error(`${nome}: pé da escada entupido em ${u},${v}`);
+      if (depois !== k && depois !== ".") throw new Error(`${nome}: alto da escada entupido em ${u},${v}`);
+    } else if (k !== " ") lote.por(chao, u0 + u, v0 + v, planta.aberto ? "calcada" : "piso");
+  }));
+  for (const [u, v, w, h] of planta.ladrilhoCima ?? []) for (let j = v; j < v + h; j++) for (let i = u; i < u + w; i++) if (!SOBE[cima[j][i]]) lote.por(chao, u0 + i, v0 + j, "ladrilho");
+  erguer(nome, cima, lote, u0, v0);
+  const r = lote.leva(u0, v0, l, linhas.length);
+  zonas.push({ name: nome, type: "interior", x: r[0], y: r[1], w: r[2], h: r[3], props: { ...props, andar: 1, ...(planta.aberto ? { aberto: 1 } : {}) } });
 }
 /** Prédio inteiro, em que não se entra. */
 function marco(nome: string, modelo: string, cx: number, cz: number, lado: Lado, fechado = true) {
@@ -365,8 +504,13 @@ area(chao, 48, 118, 36, 26, "calcada");
 construir("Mercado", PLANTAS.mercado, sul(49, 121, 34, 22), 0, 0, { cor: "#cf9d48", porta: "#5d4630", barra: "#ece6d8" });
 area(chao, 100, 109, 20, 15, "calcada");
 construir("Farmácia", PLANTAS.farmacia, sul(101, 110, 18, 13), 0, 0, { cor: "#eeeae0", porta: "#2e8a60", barra: "#2e8a60" });
-marco("Prefeitura", "prefeitura", 181.5, 86.5, "S"); area(chao, 171, 77, 21, 21, "calcada");
-marco("Posto de gasolina", "posto_combustivel", 9.5, 115.5, "N", false); area(chao, 0, 107, 20, 17, "asfalto");
+area(chao, 171, 77, 21, 21, "calcada");
+construir("Prefeitura", PLANTAS.prefeitura, sul(172, 78, 18, 11), 0, 0, { cor: "#e2a79c", porta: "#6b4226", barra: "#8f8b84" });
+/* A loja olha para o leste, de onde a câmera a vê, e as bombas ficam entre ela e a rua. */
+area(chao, 0, 107, 20, 17, "asfalto");
+const limpoAntes = limpo.slice();
+construir("Posto de gasolina", PLANTAS.loja_posto, new Lote(1, 115, "L", 10, 7), 0, 0, { cor: "#efece4", porta: "#4f7fa6", barra: "#2f7d80" });
+limpo.set(limpoAntes); limpo[120 * N + 191] = 1; // o sorteio do mato não pode mudar: o que sobrar embaixo do posto sai depois dele
 marco("Caixa-d'água", "caixa_dagua", 136.5, 118.5, "S");
 marco("Feira coberta", "galpao_feira", 114, 136, "S", false); area(chao, 102, 129, 24, 14, "calcada");
 for (const [x, z, l, f] of [[170, 76, 22, 23], [0, 106, 21, 19], [132, 114, 9, 9], [100, 127, 28, 18], [58, 58, 20, 22], [99, 58, 45, 40], [48, 118, 36, 28], [100, 108, 20, 17]]) limpar(x, z, l, f);
@@ -440,10 +584,14 @@ for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
   if (r < mata) por(natureza, x, z, "arvore"); else if (r < mata + 0.022) por(natureza, x, z, "arbusto"); else if (r < mata + 0.029) por(natureza, x, z, "pedra");
 }
 
+/* O pátio do posto cresceu para o sul. Vem depois do sorteio, para o resto do mato continuar no mesmo lugar. */
+for (let z = 124; z < 128; z++) for (let x = 0; x < 20; x++) { natureza[z * N + x] = 0; if (chao[z * N + x] === T.grama) por(chao, x, z, "asfalto"); }
+
 /* ---------- Ocos e chegada ---------- */
 for (const [name, x, y, w, h, quantidade] of [
   ["Praça", 50, 80, 36, 15, 12], ["Escola", 101, 61, 38, 21, 8], ["Pátio da escola", 100, 83, 40, 13, 6], ["Mercado", 50, 122, 32, 20, 8], ["Estacionamento", 49, 108, 38, 10, 6], ["Farmácia", 102, 111, 16, 12, 5],
   ["Rua de Cima", 46, 34, 98, 20, 6], ["Rua de Baixo", 46, 150, 98, 20, 6], ["Rua do Açude", 22, 62, 22, 82, 5], ["Rua da Escola", 148, 62, 22, 82, 5],
+  ["Prefeitura", 173, 79, 16, 9, 3], ["Prefeitura, em cima", 173, 79 + N, 16, 9, 2],
 ] as const) zonas.push({ name, type: "ocos", x, y, w, h, props: { quantidade } });
 zonas.push({ name: "Início", type: "inicio", x: 93, y: 184, w: 3, h: 3 });
 
@@ -455,4 +603,4 @@ function gravar(nome: string, dados: string | Buffer) {
 }
 gravar("vila.png", imagem(PECAS));
 gravar("vila.tsj", JSON.stringify(conjunto("vila", PECAS), null, 1));
-gravar("vila.tmj", JSON.stringify(mapaTiled(N, "vila.tsj", { chao, paredes, moveis, natureza }, zonas)));
+gravar("vila.tmj", JSON.stringify(mapaTiled(N, "vila.tsj", { chao, paredes, moveis, natureza }, zonas, N)));

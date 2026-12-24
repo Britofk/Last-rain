@@ -4,12 +4,12 @@
  "tiledversion": "1.12.2",
  "name": "vila",
  "image": "vila.png",
- "imagewidth": 2208,
+ "imagewidth": 2464,
  "imageheight": 32,
  "tilewidth": 32,
  "tileheight": 32,
- "columns": 69,
- "tilecount": 69,
+ "columns": 77,
+ "tilecount": 77,
  "margin": 0,
  "spacing": 0,
  "tiles": [
@@ -1072,6 +1072,90 @@
   {
    "id": 68,
    "type": "guarda_sol",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 69,
+   "type": "escada_l",
+   "properties": []
+  },
+  {
+   "id": 70,
+   "type": "escada_o",
+   "properties": []
+  },
+  {
+   "id": 71,
+   "type": "escada_s",
+   "properties": []
+  },
+  {
+   "id": 72,
+   "type": "escada_n",
+   "properties": []
+  },
+  {
+   "id": 73,
+   "type": "escrivaninha",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "escritorio"
+    }
+   ]
+  },
+  {
+   "id": 74,
+   "type": "arquivo",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "interacao",
+     "type": "string",
+     "value": "vasculhar"
+    },
+    {
+     "name": "tabela_de_saque",
+     "type": "string",
+     "value": "escritorio"
+    }
+   ]
+  },
+  {
+   "id": 75,
+   "type": "aparador",
+   "properties": [
+    {
+     "name": "bloqueia",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 76,
+   "type": "bandeira",
    "properties": [
     {
      "name": "bloqueia",

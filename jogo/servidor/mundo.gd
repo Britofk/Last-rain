@@ -311,10 +311,12 @@ func _pedido_mover(_id: String, _j: Estado.Jogador, c: Controle, dados: Dictiona
 	c.tick = estado.tick
 
 func _pedido_pular(id: String, j: Estado.Jogador, c: Controle, _dados: Dictionary) -> void:
-	if not j.vida or c.ocupado() or estado.tick < c.pode_pular:
+	if not j.vida or c.ocupado() or estado.tick < c.pode_pular or terreno.junto_da_escada(j.x, j.z):
 		return
 	var anda := c.comando.anda()
 	var v := Movimento.achar_travessia(terreno, j.x, j.z, c.comando.dx if anda else sin(j.direcao), c.comando.dz if anda else cos(j.direcao))
+	if v and terreno.junto_da_escada(v.x1, v.z1):
+		return
 	if v:
 		c.travessia = v
 		c.estalo = Regras.BARULHO.transpor
@@ -791,6 +793,8 @@ func _passo_horda(presas: Array[Enxame.Presa]) -> void:
 
 ## Perto de uma fogueira, ou de um poste enquanto há energia.
 func _iluminado(x: float, z: float) -> bool:
+	if terreno.subida(x, z) > 0.5: # no alto da escada vale a luz de cima
+		z += terreno.fundo_andar
 	var perto := func(l: Vector2) -> bool: return l.distance_to(Vector2(x, z)) < Regras.LUZ.poste
 	return _fogueiras.any(perto) or (Regras.tem_energia(minutos) and _luzes.any(perto))
 
@@ -824,6 +828,7 @@ func _passo_jogador(id: String, j: Estado.Jogador, c: Controle, dt: float, presa
 	if not j.vida:
 		return
 	var moita := mapa.na_moita(j.x, j.z)
+	var ritmo := Regras.NA_ESCADA if terreno.na_escada(j.x, j.z) else 1.0
 	if c.travessia:
 		j.acao = Regras.Acao.TRANSPOR
 		gasto = 0.0
@@ -835,7 +840,7 @@ func _passo_jogador(id: String, j: Estado.Jogador, c: Controle, dt: float, presa
 		var olhar := j.direcao
 		j.acao = Regras.Acao.ESQUIVAR
 		gasto = 0.0
-		Movimento.mover(terreno, j, e.dx, e.dz, Regras.velocidade_esquiva(e.t, e.tipo) * dt)
+		Movimento.mover(terreno, j, e.dx, e.dz, Regras.velocidade_esquiva(e.t, e.tipo) * ritmo * dt)
 		j.direcao = atan2(e.dx, e.dz) if e.tipo == Regras.Desvio.ROLAR else olhar
 		e.t += dt
 		var fim: bool = e.t >= Regras.ESQUIVA.duracao - 1e-6
@@ -855,7 +860,7 @@ func _passo_jogador(id: String, j: Estado.Jogador, c: Controle, dt: float, presa
 		var agachar := c.comando.agachar
 		var correr := c.comando.correr and not c.cansado and not golpeando and not j.mirando
 		var vel: float = c.personagem.correr * (0.6 if moita else 1.0) if correr else 0.8 if golpeando else Tiro.VELOCIDADE if j.mirando else Regras.AGACHADO_VELOCIDADE if agachar else 1.1 if moita else c.personagem.andar
-		var andou := Movimento.mover(terreno, j, c.comando.dx, c.comando.dz, vel * dt)
+		var andou := Movimento.mover(terreno, j, c.comando.dx, c.comando.dz, vel * ritmo * dt)
 		if golpeando or j.mirando:
 			j.direcao = direcao # continua virado para o golpe ou para a mira
 		if agachar:
@@ -1059,6 +1064,7 @@ func _tirar(j: Estado.Jogador, id: String) -> void:
 		j.mao = ""
 
 ## Põe um item no chão, sem atravessar parede. "de": quem larga; precisa continuar ao alcance dele.
+## Na escada e na entrada dela, cai aos pés, para não ir parar do outro lado nem no outro andar.
 func _derrubar(i: Estado.Item, x: float, z: float, id := "", de := Vector2.INF) -> void:
 	var serve := func(p: Vector2) -> bool: return terreno.cabe(p.x, p.y, 0.1) and (de == Vector2.INF or Itens.alcanca_chao(terreno, p.x, p.y, de.x, de.y))
 	var p := Vector2(x, z) + Vector2.from_angle(randf() * TAU) * 0.3
@@ -1066,6 +1072,9 @@ func _derrubar(i: Estado.Item, x: float, z: float, id := "", de := Vector2.INF) 
 		p = Vector2(x, z)
 		if de != Vector2.INF and not serve.call(p):
 			p = de
+	var origem := Vector2(x, z) if de == Vector2.INF else de
+	if terreno.junto_da_escada(origem.x, origem.y) or terreno.na_escada(p.x, p.y):
+		p = terreno.assentar(origem.x, origem.y)
 	i.x = p.x
 	i.z = p.y
 	estado.chao[id if id else _chave()] = i
@@ -1178,7 +1187,7 @@ func guardar() -> Dictionary:
 	for id: String in estado.jogadores:
 		if estado.jogadores[id].vida:
 			fora[controles[id].dono] = _ficha(estado.jogadores[id], controles[id])
-	var d := { versao = VERSAO_SALVA, mapa = mapa.nome, minutos = minutos, chuva = _chuva, chuva_alvo = _chuva_alvo, muda_em = _muda_em, hora_da_horda = _hora_da_horda, ausentes = fora.duplicate(true),
+	var d := { versao = VERSAO_SALVA, mapa = mapa.nome, planta = hash(mapa.camadas), minutos = minutos, chuva = _chuva, chuva_alvo = _chuva_alvo, muda_em = _muda_em, hora_da_horda = _hora_da_horda, ausentes = fora.duplicate(true),
 		vidas = _vidas.duplicate(), tabuas = _tabuas.duplicate(true), proximo_item = _proximo_item, enxame = enxame.guardar(), bolsos = {}, cravadas = tiros.cravadas.duplicate(true) }
 	for id: String in bolsos:
 		d.bolsos[id] = bolsos[id].map(func(i: Estado.Item) -> Array: return [i.tipo, i.usos])
@@ -1187,6 +1196,58 @@ func guardar() -> Dictionary:
 		for id: Variant in estado.get(nome):
 			d[nome][id] = Estado.em_ficha(estado.get(nome)[id])
 	return d
+
+## O mapa mudou desde que este mundo foi guardado: o que ficou dentro de parede, móvel ou escada, ou sem saída,
+## vai para o bloco livre mais próximo. Nenhum item se perde.
+func _acomodar(construcoes: Array) -> void:
+	var inicio := _lugar_livre()
+	var chega := enxame._caminhos.alcancaveis(Vector2i(inicio))
+	var chega_em := func(bx: int, bz: int) -> bool: return chega[enxame._caminhos._na_borda(bz * mapa.largura + bx)] == 1
+	var livre := func(bx: int, bz: int) -> bool:
+		return chega_em.call(bx, bz) and not mapa.tipo("paredes", bx, bz) and not terreno.junto_da_escada(bx, bz) and terreno.cabe(bx + 0.5, bz + 0.5)
+	var lugar := func(x: float, z: float, raio: float) -> Vector2:
+		var b := terreno.bloco_livre(x, z)
+		if terreno.cabe(x, z, raio) and not terreno.na_escada(x, z) and not terreno.bloco_solido(b.x, b.y) and chega_em.call(b.x, b.y):
+			return Vector2(x, z)
+		var p := terreno.lugar_perto(x, z, livre)
+		return p if p != Vector2.INF else inicio
+	for bloco: int in construcoes:
+		var p := terreno.lugar_perto(bloco % mapa.largura + 0.5, bloco / mapa.largura + 0.5, func(bx: int, bz: int) -> bool:
+			return livre.call(bx, bz) and Itens.aceita_construcao(terreno, bx, bz))
+		var c: Estado.Construcao = estado.construcoes[bloco]
+		estado.construcoes.erase(bloco)
+		var vida: float = _vidas[bloco]
+		_vidas.erase(bloco)
+		if p == Vector2.INF: # o baú se desfaz; o que havia nele vai para o chão, logo abaixo
+			continue
+		var novo := floori(p.y) * mapa.largura + floori(p.x)
+		estado.construcoes[novo] = c
+		_vidas[novo] = vida
+		if estado.recipientes.has(bloco):
+			estado.recipientes[novo] = estado.recipientes[bloco]
+			estado.recipientes.erase(bloco)
+		_montar_construcao(novo)
+	for bloco: int in estado.recipientes.keys():
+		if _saque.has(bloco):
+			continue
+		var itens: Dictionary = estado.recipientes[bloco].itens # o móvel não existe mais
+		estado.recipientes.erase(bloco)
+		for id: String in itens:
+			itens[id].x = bloco % mapa.largura + 0.5
+			itens[id].z = bloco / mapa.largura + 0.5
+			estado.chao[id] = itens[id]
+	for i: Estado.Item in estado.chao.values():
+		var p: Vector2 = lugar.call(i.x, i.z, 0.1)
+		i.x = p.x
+		i.z = p.y
+	for o: Estado.Oco in estado.ocos.values():
+		var p: Vector2 = lugar.call(o.x, o.z, Regras.RAIO_CORPO)
+		o.x = p.x
+		o.z = p.y
+	for f: Dictionary in ausentes.values():
+		var p: Vector2 = lugar.call(f.jogador.x, f.jogador.z, Regras.RAIO_CORPO)
+		f.jogador.x = p.x
+		f.jogador.z = p.y
 
 ## Troca este mundo recém-criado pelo que foi guardado.
 func restaurar(d: Dictionary) -> void:
@@ -1211,11 +1272,18 @@ func restaurar(d: Dictionary) -> void:
 		if d.tabuas.has(bloco):
 			_tabuas[bloco] = d.tabuas[bloco].duplicate()
 		_mudar(moveis[bloco], estado.objetos[bloco].estado)
+	var mudou: bool = mapa.fundo > mapa.fundo_andar and d.get("planta") != hash(mapa.camadas)
+	var sem_lugar := []
 	for bloco: int in estado.construcoes:
 		_vidas[bloco] = d.vidas[bloco]
-		_montar_construcao(bloco)
+		if mudou and not Itens.aceita_construcao(terreno, bloco % mapa.largura, bloco / mapa.largura):
+			sem_lugar.append(bloco)
+		else:
+			_montar_construcao(bloco)
 	for id: String in d.bolsos:
 		bolsos[id] = d.bolsos[id].map(func(i: Array) -> Estado.Item: return Estado.novo_item(i[0], i[1]))
 	enxame.restaurar(d.enxame, estado.ocos)
+	if mudou:
+		_acomodar(sem_lugar)
 	tiros.cravadas = d.get("cravadas", {}).duplicate(true)
 	_passo_tempo(0)

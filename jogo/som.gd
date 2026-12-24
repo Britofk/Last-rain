@@ -15,6 +15,8 @@ const NIVEL := {
 const RESPIRO := { oco_geme = 2.2, oco_nota = 1.5, oco_ataca = 0.7, oco_dor = 0.35 }
 
 var volume: float = Opcoes.ler("volume", 0.6)
+## Onde se ouve: as posições dos sons são deste mapa, em qualquer andar.
+var mapa: Mapa
 var mudo: bool = Opcoes.ler("mudo", false)
 var _bancos := {}
 var _livres: Array[AudioStreamPlayer3D] = []
@@ -87,10 +89,11 @@ func tocar(nome: String, onde: Vector2, vol := 1.0, alcance := 18.0, ritmo := 1.
 	var agora := Time.get_ticks_msec() / 1000.0
 	if mudo or _livres.is_empty() or agora - _falou.get(nome, -9.0) < RESPIRO.get(nome, 0.0):
 		return
-	var d := onde - _ouvido
-	if d.length() >= alcance:
+	var d := mapa.rumo(_ouvido.x, _ouvido.y, onde.x, onde.y)
+	var longe := mapa.longe(_ouvido.x, _ouvido.y, onde.x, onde.y)
+	if longe >= alcance:
 		return
-	vol *= NIVEL.get(nome, 0.3) * pow(1 - d.length() / alcance, 1.6)
+	vol *= NIVEL.get(nome, 0.3) * pow(1 - longe / alcance, 1.6)
 	if vol < 0.002:
 		return
 	_falou[nome] = agora

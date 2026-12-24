@@ -63,6 +63,10 @@ const BATIDA := { dano = 5.0, intervalo = 1.2 }
 ## Fôlego, de 0 a 100, por segundo ou por ação. Sem fôlego, só volta a correr a partir de "recuperado".
 const FOLEGO := { correr = 6.0, pular = 5.0, transpor = 6.0, golpe = 4.0, esquiva = 10.0, puxar = 3.0, segurar = 7.0, parado = 9.0, andando = 5.0, recuperado = 25.0 }
 const AGACHADO_VELOCIDADE := 0.95
+## Quanto da velocidade sobra na escada, para todos.
+const NA_ESCADA := 0.6
+## Metros a mais que o som parece ter andado ao atravessar um piso.
+const PISO_ABAFA := 3.0
 ## Cortes ao passar por uma janela com cacos. "sangra": pontos de vida perdidos, um por segundo.
 const CACOS := { chance = 0.6, dano = 6, sangra = 8 }
 

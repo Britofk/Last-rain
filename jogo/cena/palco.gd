@@ -15,6 +15,9 @@ var camera := Camera3D.new()
 ## Chão no centro da tela.
 var centro := Vector3.ZERO
 var _sol := DirectionalLight3D.new()
+## Altura do chão do jogador: a câmera sobe a escada junto, com suavidade.
+var _piso := 0.0
+var _piso_alvo := 0.0
 var _nivel := 1
 var _altura: float = NIVEIS[1]
 ## Quanto a câmera foi arrastada para longe do jogador, em metros.
@@ -66,12 +69,13 @@ func iluminar(forca: float, cor: Color) -> void:
 func zoom(passo: int) -> void:
 	_nivel = clampi(_nivel + passo, 0, NIVEIS.size() - 1)
 
-## Centraliza a câmera. "jogador" liga o recorte das paredes em volta dele.
-func mirar(x: float, z: float, jogador: bool, andando := false) -> void:
+## Centraliza a câmera em "p", que está no chão. "jogador" liga o recorte das paredes em volta dele.
+func mirar(p: Vector3, jogador: bool, andando := false) -> void:
 	if andando:
 		_voltando = true
-	centro = Vector3(x + _desvio.x + _espia.x, 0.8, z + _desvio.y + _espia.y)
-	RenderingServer.global_shader_parameter_set("alvo", Vector3(x, 0.9 if jogador else -99.0, z))
+	_piso_alvo = p.y
+	centro = Vector3(p.x + _desvio.x + _espia.x, 0.8 + _piso, p.z + _desvio.y + _espia.y)
+	RenderingServer.global_shader_parameter_set("alvo", Vector3(p.x, p.y + 0.9 if jogador else -99.0, p.z))
 
 ## Mostra mais do lado para onde se aponta. Vector2.ZERO volta ao centro.
 func espiar(para: Vector2) -> void:
@@ -95,6 +99,7 @@ func atualizar(dt: float) -> void:
 			_desvio = Vector2.ZERO
 			_voltando = false
 	_espia += (_espia_alvo - _espia) * (1 - exp(-4 * dt))
+	_piso += (_piso_alvo - _piso) * (1 - exp(-8 * dt))
 	_tempo += dt
 	RenderingServer.global_shader_parameter_set("tempo", _tempo)
 	_aliviar(dt)
@@ -115,8 +120,8 @@ func _aliviar(dt: float) -> void:
 	_folga = 0
 	_media = 1.0 / 60
 
-## Ponto do mundo, na altura do peito, embaixo de um ponto da tela.
-func no_mundo(p: Vector2) -> Vector2:
+## Ponto do mundo, na altura do peito, embaixo de um ponto da tela. "y": outra altura.
+func no_mundo(p: Vector2, y := centro.y) -> Vector2:
 	var o := camera.project_ray_origin(p)
-	o -= PARA_CAMERA * ((o.y - 0.8) / PARA_CAMERA.y)
+	o -= PARA_CAMERA * ((o.y - y) / PARA_CAMERA.y)
 	return Vector2(o.x, o.z)

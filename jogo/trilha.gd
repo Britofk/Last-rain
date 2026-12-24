@@ -6,7 +6,10 @@ const ATRASO := 2 * Regras.PASSO
 
 class Pose:
 	var t := 0.0
+	## Na cena, já com a altura da escada e do pulo.
 	var pos := Vector3.ZERO
+	## No mapa, com o andar de cima mais ao sul: é o que serve para as contas.
+	var chao := Vector2.ZERO
 	var direcao := 0.0
 
 ## Converte o relógio do servidor para o deste computador, absorvendo atrasos da rede.
@@ -20,10 +23,11 @@ class Relogio:
 
 var _poses: Array[Pose] = []
 
-func receber(tick: int, x: float, y: float, z: float, direcao: float) -> void:
+func receber(tick: int, pos: Vector3, chao: Vector2, direcao: float) -> void:
 	var p := Pose.new()
 	p.t = tick * Regras.PASSO
-	p.pos = Vector3(x, y, z)
+	p.pos = pos
+	p.chao = chao
 	p.direcao = direcao
 	if _poses and p.t <= _poses[-1].t:
 		return
@@ -40,7 +44,10 @@ func em(t: float) -> Pose:
 		if t >= p.t:
 			var r := Pose.new()
 			r.t = t
-			r.pos = p.pos.lerp(q.pos, (t - p.t) / (q.t - p.t))
+			var u := (t - p.t) / (q.t - p.t)
+			r.pos = p.pos.lerp(q.pos, u)
+			var no := p if u < 0.5 else q # em que andar está, se trocou no meio do caminho
+			r.chao = Vector2(r.pos.x, r.pos.z + no.chao.y - no.pos.z)
 			r.direcao = q.direcao
 			return r
 	return _poses[0]

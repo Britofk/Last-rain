@@ -4,6 +4,7 @@ extends Node3D
 
 ## O cano fica à frente do corpo.
 const CANO := 0.75
+var cenario: Cenario
 var _voos := {}
 var _bala: StandardMaterial3D
 ## (nome do som, onde, volume, alcance)
@@ -23,33 +24,40 @@ func atualizar(tiros: Dictionary, t: float) -> void:
 		if foi < 0:
 			continue
 		if not _voos.has(id):
-			_voos[id] = { no = _novo(a), fim = false }
+			_voos[id] = { no = _novo(a), fim = false, fica = true, caminho = Tiro.Trajeto.new(cenario.terreno, a, d.forca, d.x, d.z, d.direcao) }
 		var v: Dictionary = _voos[id]
+		var c: Tiro.Trajeto = v.caminho
 		if v.fim:
+			v.no.visible = v.fica and _a_vista(c)
 			continue
 		var longe: float = Tiro.alcance(a, d.forca)
 		var ate := d.ate if d.ate >= 0 else longe
 		var onde := CANO + foi * Tiro.velocidade(a, d.forca)
 		var chegou := d.ate >= 0 and onde >= ate
 		onde = minf(onde, ate)
-		var ao := Vector3(sin(d.direcao), 0, cos(d.direcao))
-		var p := Vector3(d.x, 0, d.z) + ao * onde
-		p.y = Tiro.altura(a, d.forca, onde)
-		var adiante := Vector3(ao.x * 0.1, Tiro.altura(a, d.forca, onde + 0.1) - p.y, ao.z * 0.1)
+		c.avancar(onde, true)
+		var p := c.no_mundo(onde)
+		var adiante := c.no_mundo(onde + 0.1) - p
 		if a.has("bala") or onde < longe - 0.2:
 			v.no.basis = Basis.looking_at(-adiante, Vector3.UP)
 		v.no.position = p - v.no.basis.z * (0.3 if not a.has("bala") else 0.5)
+		v.no.visible = _a_vista(c)
 		if chegou:
 			v.fim = true
-			v.no.visible = not a.has("bala") and d.bateu == "firme"
+			v.fica = not a.has("bala") and d.bateu == "firme"
+			v.no.visible = v.fica and _a_vista(c)
 			if d.bateu in ["firme", "chao"] and not a.has("bala"):
-				soar.call("flecha_crava", Vector2(p.x, p.z), 0.8 if d.bateu == "firme" else 0.35, 18)
-			if a.has("bala") and d.bateu == "firme":
+				soar.call("flecha_crava", c.ponto(onde), 0.8 if d.bateu == "firme" else 0.35, 18)
+			if a.has("bala") and d.bateu == "firme" and _a_vista(c):
 				_poeira(p)
 	for id: int in _voos.keys():
 		if not tiros.has(id):
 			_voos[id].no.queue_free()
 			_voos.erase(id)
+
+func _a_vista(c: Tiro.Trajeto) -> bool:
+	var p := c.ponto(c.d)
+	return cenario.a_vista(p.x, p.y)
 
 func _novo(a: Dictionary) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
@@ -66,9 +74,9 @@ func _novo(a: Dictionary) -> MeshInstance3D:
 	add_child(m)
 	return m
 
-## Clarão do tiro, por um instante.
-func clarao(x: float, z: float, direcao: float) -> void:
-	var p := Vector3(x + sin(direcao) * 1.15, 0.95, z + cos(direcao) * 1.15)
+## Clarão do tiro, por um instante. "de": onde pisa quem atirou, na cena.
+func clarao(de: Vector3, direcao: float) -> void:
+	var p := de + Vector3(sin(direcao) * 1.15, 0.95, cos(direcao) * 1.15)
 	var luz := Tempo.lampada(p, 7.0, 0.0, Color("#ffd58a"), "de_mao")
 	luz.light_energy = 3.0
 	var m := MeshInstance3D.new()

@@ -86,6 +86,43 @@ func teste_passa_a_cerca_e_cai() -> void:
 		vistas[c.acao] = true
 	t.ok(c.travessias == 1 and vistas.has(Regras.Acao.TRANSPOR) and vistas.has(Regras.Acao.CAIDO) and c.z > 3)
 
+## De todo lugar em volta, chega a todo canto do quintal: nem quina, nem emenda, nem fileira dupla de cercas pode prender.
+func teste_nenhuma_cerca_prende() -> void:
+	const QUINTAIS := [
+		["..........", "..........", "..======..", "..=....=..", "..=....=..", "..======..", "..........", ".........."],
+		["..........", "..........", "..======..", "..=..=.=..", "..=..=.=..", "..======..", "..........", ".........."],
+		["..........", "...====...", "..======..", "..=....=..", "..=....=..", "..======..", "..........", ".........."],
+		["..........", "..........", "..##W###..", "..#....W..", "..#....#..", "..======..", "..........", ".........."]]
+	for q in QUINTAIS.size():
+		for de: Vector2 in [Vector2(0.5, 0.5), Vector2(2.7, 1.1), Vector2(1.4, 2.2), Vector2(9.3, 3.9), Vector2(7.2, 6.7), Vector2(5.0, 7.5), Vector2(1.5, 5.8)]:
+			for ate: Vector2 in [Vector2(3.5, 3.5), Vector2(6.5, 4.5), Vector2(4.1, 4.4)]:
+				preparar(D.desenho(QUINTAIS[q]))
+				for o in objetos:
+					o.aplicar(m, Regras.JANELA.limpa)
+				e.terreno_mudou()
+				var c: Estado.Oco = corpos[e.por(0, de.x, de.y)]
+				var mente: Enxame.Mente = e.mentes.values()[0]
+				for i in 1200:
+					mente.destino = ate
+					mente.lembra_ate = 1e9
+					rodar(1)
+					if Vector2(c.x, c.z).distance_to(ate) <= 0.75:
+						break
+				t.ok(Vector2(c.x, c.z).distance_to(ate) <= 0.75, "quintal %d, de %s a %s: parou em %.2f, %.2f" % [q, de, ate, c.x, c.z])
+
+## Já no bloco de quem procura, mas com um móvel entre os dois.
+func teste_quina_no_ultimo_passo() -> void:
+	preparar(D.campo(6))
+	m.solido[2 * 6 + 3] = 1
+	e.terreno_mudou()
+	var c: Estado.Oco = corpos[e.por(0, 2.95, 3.31)]
+	e.barulho(2.0, 3.0, 5)
+	var perto := INF
+	for i in 60:
+		rodar(1)
+		perto = minf(perto, Vector2(c.x - 2.0, c.z - 3.0).length())
+	t.ok(perto < 0.75, "chegou a %.2f m" % perto)
+
 func teste_moita_esconde_menos_de_quem_viu_entrar() -> void:
 	for seguia: int in [0, 20]:
 		preparar(D.campo(12))

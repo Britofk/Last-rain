@@ -16,7 +16,7 @@ signal terminou(motivo: String)
 signal salvou(certo: bool)
 
 ## Muda quando servidor e jogador deixam de se entender.
-const VERSAO := 4
+const VERSAO := 5
 ## Segundos entre um salvamento e outro.
 const SALVAR_A_CADA := 60.0
 const LETRAS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"

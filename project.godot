@@ -84,3 +84,7 @@ molhado={
 "type": "float",
 "value": 0.0
 }
+piso={
+"type": "float",
+"value": 0.0
+}

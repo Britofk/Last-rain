@@ -95,6 +95,12 @@ const ESCALA = 1.08;
 function acrescentar(doc, sobrevivente) {
   const c = conversor(doc, UAL1, UAL2, KAY);
   c.transpor("Transpor", { T: TRANSPOR.duracao, h: TRANSPOR.altura / ESCALA, dist: TRANSPOR.distancia / ESCALA, avanco: avancoTranspor, solta: TRANSPOR.solta });
+  // Escada: o tronco vai para a frente ao subir e um pouco para trás ao descer. Os degraus são os da peça "escada".
+  const frente = { Body: 0.1, Abdomen: 0.2, Torso: 0.26, Neck: 0.14, Head: 0.08, Shoulder: 0.2, UpperArm: 0.1 }, tras = { Body: -0.08, Abdomen: -0.16, Torso: -0.24, Neck: -0.05, Head: 0.1, Shoulder: -0.2, UpperArm: -0.1 };
+  const vezes = (o, k) => Object.fromEntries(Object.entries(o).map(([n, v]) => [n, v * k]));
+  const oco = { lib: 2, clipe: "Zombie_Walk_Fwd_Loop", escala: 1.1, ereto: 0.6, arrasta: 1, hesita: 0.02 };
+  const lances = [["SubirEscada", { antes: 0.33, depois: 0.19, inclina: frente }], ["DescerEscada", { desce: true, antes: 0.16, depois: 0.36, inclina: tras }]];
+  for (const [nome, op] of lances) { const m = c.escada(nome, sobrevivente ? op : { ...oco, ...op, inclina: vezes(op.inclina, nome === "SubirEscada" ? 1.25 : 0.6) }); console.log(`  ${nome}: ${m.subida} m por ciclo, quadril de +${m.quadril.map((v) => v.toFixed(3)).join(" a +")}`); }
   if (sobrevivente) {
     // Sequência de golpes: gancho, gancho com o outro braço e empurrão.
     const gancho = [{ clipe: "Melee_Hook", inicio: 0, fim: 0.47, de: 0, ate: 0.467 }, { clipe: "Melee_Hook_Rec", inicio: 0.45, fim: 1, de: 0, ate: 0.55 }];
@@ -234,6 +240,11 @@ const OBJETOS = {
   tapete: { de: [E + "rug_rectangle_A"], l: 2.6 }, tapete_listras: { de: [E + "rug_rectangle_stripes_B"], l: 2.3 }, tapete_oval: { de: [E + "rug_oval_A"], l: 2.2 }, abajur: { de: [E + "lamp_standing"], a: 1.55 }, quadro: { de: [E + "pictureframe_large_A"], a: 0.7 }, quadro_b: { de: [E + "pictureframe_large_B"], a: 0.7 }, quadro_c: { de: [E + "pictureframe_medium"], a: 0.55 },
   // Loja, escola e igreja: Kenney Furniture Kit e Quaternius (Poly Pizza)
   gondola: { de: [L + "prateleira"], l: 0.98, a: 1.6, f: 0.5 }, geladeira_loja: { de: [L + "geladeira_loja"], a: 1.95 }, mesinha: { de: [L + "mesa_escola"], l: 0.8, a: 0.72, f: 0.5 }, banco_igreja: { de: [L + "banco2"], l: 2.8, a: 0.95, f: 0.6, clareia: 2 },
+  // Um lance de quatro blocos, com oito degraus de 33,75 cm por 50 cm, subindo para -z. A base do kit, de 10 cm, fica embaixo do piso.
+  escada: { de: [K + "stairs-closed"], l: 0.96, a: 2.7, f: 4, enterra: 0.1, vira: true, madeira: true },
+  // Mesa de trabalho para dois blocos, com o computador em cima e a cadeira do lado de quem senta (+z).
+  escrivaninha: { de: [M + "desk"], l: 1.7, a: 0.76, f: 0.62, em: [0, 0, -0.17], mais: [{ de: [M + "computerScreen"], l: 0.56, em: [-0.2, 0.76, -0.3] }, { de: [M + "computerKeyboard"], l: 0.44, em: [-0.2, 0.76, 0] }, { de: [M + "chairDesk"], a: 0.98, vira: true, em: [-0.2, 0, 0.32] }] },
+  aparador: { de: [M + "bookcaseClosedWide"], l: 1.7, a: 0.95, f: 0.42 },
 };
 /**
  * Itens. t: maior medida, em metros (um pouco acima do real, para enxergar no chão). cor: pinta a peça toda, mantendo claro e escuro.
@@ -284,6 +295,7 @@ async function objeto(op) {
             const cinza = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2];
             return rgb.map((v, c) => (v + (cinza - v) * 0.42) * [0.74, 0.7, 0.42][c]);
           }
+          if (op.madeira) { const luz = 0.4 + 0.75 * (0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]); return [0.36 * luz, 0.19 * luz, 0.09 * luz]; }
           // Lataria: só a tinta viva muda de cor; vidro, pneu e lanterna ficam.
           return op.tinta && rgb[1] > rgb[0] * 1.5 && rgb[1] > rgb[2] * 1.15 ? op.tinta.map((v) => v * (0.5 + rgb[1])) : rgb;
         };
@@ -310,6 +322,8 @@ async function objeto(op) {
     const [eixo] = op.cabo;
     for (let i = 0; i < pos.length; i += 3) { const [x, y, z] = pos.slice(i, i + 3); [pos[i], pos[i + 1], pos[i + 2]] = eixo === "y" ? [-x, z, y] : eixo === "x" ? [y, z, x] : [y, x, -z]; }
   }
+  if (op.enterra) for (let i = 1; i < pos.length; i += 3) pos[i] = Math.max(pos[i], op.enterra);
+  if (op.vira) for (let i = 0; i < pos.length; i += 3) { pos[i] *= -1; pos[i + 2] *= -1; } // meia-volta
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
   pos.forEach((v, i) => { mn[i % 3] = Math.min(mn[i % 3], v); mx[i % 3] = Math.max(mx[i % 3], v); });
   const t = mx.map((v, k) => v - mn[k]), fixos = [op.l, op.a, op.cabo ? op.cabo[1] : op.f], um = op.no || op.eixos ? 1 : op.t ? op.t / Math.max(...t) : fixos.filter(Boolean).length === 1 ? fixos.reduce((s, v, k) => s ?? (v && v / t[k]), undefined) : null;
@@ -322,6 +336,8 @@ async function objeto(op) {
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], q = Math.hypot(...n) || 1;
     for (let k = 0; k < 3; k++) nor.push(...n.map((w) => w / q));
   }
+  if (op.em) for (let i = 0; i < pos.length; i++) pos[i] += op.em[i % 3];
+  for (const outra of op.mais ?? []) { const o = await objeto(outra); pos.push(...o.pos); nor.push(...o.nor); cor.push(...o.cor); }
   return { pos, nor, cor, medidas: t.map((v, k) => (v * e[k]).toFixed(2)).join(" × ") };
 }
 const objetos = () => gravar("objetos", OBJETOS), itens = () => gravar("itens", ITENS);

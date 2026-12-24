@@ -73,6 +73,7 @@ var ouvidos := 1.0
 var bando := 0.4
 
 var _mapa: Mapa
+var _tem_andares := false
 var _caminhos: Caminhos
 var _proximo_id := 0
 var _agora := 0
@@ -80,19 +81,32 @@ var _reposicoes: Array[float] = []
 
 func _init(mapa: Mapa, quebraveis: Dictionary) -> void:
 	_mapa = mapa
+	_tem_andares = mapa.fundo > mapa.fundo_andar
 	_caminhos = Caminhos.new(mapa, quebraveis)
 
 ## Uma porta ou janela mudou: os caminhos precisam ser refeitos.
 func terreno_mudou(bloco := -1) -> void:
 	_caminhos.limpar(bloco)
 
+## Distância dentro do mesmo andar. De um andar para o outro ela é enorme; para o som, ver Mapa.longe.
 static func _dist(c: Estado.Oco, x: float, z: float) -> float:
 	return Vector2(c.x - x, c.z - z).length()
+
+## Distância para se tocarem: INF em andares diferentes, a não ser no alto da escada.
+func _toque(c: Estado.Oco, x: float, z: float) -> float:
+	if _mapa.andar(c.z) == _mapa.andar(z):
+		return _dist(c, x, z)
+	return _mapa.rumo(c.x, c.z, x, z).length() if _mapa.mesma_altura(c.x, c.z, x, z) else INF
+
+## Nada entre os dois pontos, para um golpe ou uma mordida?
+func _sem_nada(x0: float, z0: float, x1: float, z1: float) -> bool:
+	var j := _mapa.juntar(x0, z0, x1, z1)
+	return not j.is_empty() and _mapa.linha_livre(j[0], j[1], j[2], j[3], 0.05)
 
 ## Barulho solto (vidro quebrando, porta batendo): quem ouve vai ver o que foi.
 func barulho(x: float, z: float, raio: float) -> void:
 	for m: Mente in mentes.values():
-		if m.corpo.vivo and m.alvo == "" and _dist(m.corpo, x, z) < raio * m.ouvidos * ouvidos:
+		if m.corpo.vivo and m.alvo == "" and _mapa.longe(m.corpo.x, m.corpo.z, x, z) < raio * m.ouvidos * ouvidos:
 			_avisar(m, x, z)
 
 ## Há algum Oco neste vão?
@@ -150,17 +164,15 @@ func passo(dt: float, presas: Array[Presa]) -> void:
 func golpear(x: float, z: float, direcao: float, g: Dictionary) -> int:
 	var atingidos := 0
 	var fila := mentes.values()
-	fila.sort_custom(func(a: Mente, b: Mente) -> bool: return _dist(a.corpo, x, z) < _dist(b.corpo, x, z))
+	fila.sort_custom(func(a: Mente, b: Mente) -> bool: return _toque(a.corpo, x, z) < _toque(b.corpo, x, z))
 	for m: Mente in fila:
 		if atingidos >= g.get("alvos", 999):
 			break
 		var c := m.corpo
-		var dx := c.x - x
-		var dz := c.z - z
-		var d := Vector2(dx, dz).length()
+		var d := _toque(c, x, z)
 		if d > g.alcance:
 			break
-		if not c.vivo or (d > 0.4 and Regras.entre_angulos(atan2(dx, dz), direcao) > g.meia_abertura) or not _mapa.linha_livre(x, z, c.x, c.z, 0.05):
+		if not c.vivo or (d > 0.4 and Regras.entre_angulos(_mapa.angulo(x, z, c.x, c.z), direcao) > g.meia_abertura) or not _sem_nada(x, z, c.x, c.z):
 			continue
 		atingidos += 1
 		_atingir(m, x, z, g)
@@ -169,7 +181,7 @@ func golpear(x: float, z: float, direcao: float, g: Dictionary) -> int:
 ## Fere um Oco com um golpe ou tiro vindo de (x, z). Caído, leva o dobro.
 func _atingir(m: Mente, x: float, z: float, g: Dictionary) -> void:
 	var c := m.corpo
-	var ao := Vector2(c.x - x, c.z - z).normalized()
+	var ao := _mapa.rumo(x, z, c.x, c.z).normalized()
 	m.vida -= g.dano * (2 if _agora < m.caido_ate else 1)
 	c.feridas = (c.feridas + 1) & 255
 	if not m.travessia:
@@ -194,19 +206,20 @@ func _atingir(m: Mente, x: float, z: float, g: Dictionary) -> void:
 			_reposicoes.append(_agora + REPOSICAO)
 
 ## Ocos no caminho de um tiro entre "de" e "ate" metros, do mais perto ao mais longe: [{ d, id, centro }].
-## "altura" recebe a distância e devolve a altura do projétil. Os que estão caídos só são pegos por baixo ou de perto.
-func no_caminho(x: float, z: float, direcao: float, de: float, ate: float, altura: Callable) -> Array:
+## Os que estão caídos só são pegos por baixo ou de perto; os de outro andar, só se o tiro passa na altura deles.
+func no_caminho(tiro: Tiro.Trajeto, de: float, ate: float) -> Array:
 	var r := []
 	for m: Mente in mentes.values():
 		if not m.corpo.vivo:
 			continue
-		var d := Tiro.acerta(x, z, direcao, m.corpo.x, m.corpo.z)
+		var d := tiro.acerta(m.corpo.x, m.corpo.z)
 		if d <= de or d > ate:
 			continue
 		var h: float = Tiro.CORPO.caido if _agora < m.caido_ate else Tiro.CORPO.em_pe
-		if altura.call(d) > h and d > 2.5:
+		var acima := tiro.altura_em(d) - _mapa.altura(m.corpo.x, m.corpo.z)
+		if acima < -0.3 or acima > h + (0.0 if d > 2.5 else Mapa.AO_ALCANCE):
 			continue
-		r.append({ d = d, id = m.id, centro = Tiro.acerta(x, z, direcao, m.corpo.x, m.corpo.z, Tiro.CORPO.cabeca) != INF })
+		r.append({ d = d, id = m.id, centro = tiro.acerta(m.corpo.x, m.corpo.z, Tiro.CORPO.cabeca) != INF })
 	r.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.d < b.d)
 	return r
 
@@ -223,10 +236,13 @@ func horda(quantos: int, x: float, z: float, presas: Array[Presa]) -> int:
 		if mentes.size() < Regras.HORDA.populacao:
 			_nascer(presas, false)
 	var fila := mentes.values().filter(func(m: Mente) -> bool: return m.corpo.vivo and m.alvo == "")
-	fila.sort_custom(func(a: Mente, b: Mente) -> bool: return _dist(a.corpo, x, z) < _dist(b.corpo, x, z))
+	fila.sort_custom(func(a: Mente, b: Mente) -> bool: return _mapa.longe(a.corpo.x, a.corpo.z, x, z) < _mapa.longe(b.corpo.x, b.corpo.z, x, z))
 	fila = fila.slice(0, quantos)
 	for m: Mente in fila:
-		_avisar(m, x + sorte.call() * 6 - 3, z + sorte.call() * 6 - 3)
+		var para := Vector2(x + sorte.call() * 6 - 3, z + sorte.call() * 6 - 3)
+		if _tem_andares and (_mapa.andar(para.y) != _mapa.andar(z) or not _mapa.cabe(para.x, para.y)): # em cima há pouco piso
+			para = Vector2(x, z)
+		_avisar(m, para.x, para.y)
 		m.lembra_ate = _agora + 90 * TPS
 	if fila:
 		fila[0].corpo.gritos = (fila[0].corpo.gritos + 1) & 255
@@ -267,7 +283,7 @@ func restaurar(d: Dictionary, corpos: Dictionary) -> void:
 		mentes[m.id] = m
 
 func _avisar(m: Mente, x: float, z: float) -> void:
-	m.destino = Vector2(x, z)
+	m.destino = _mapa.assentar(x, z)
 	m.passeio = Vector2.INF
 	m.buscas = 0
 	m.lembra_ate = _agora + MEMORIA
@@ -278,15 +294,14 @@ func _perceber(m: Mente, presas: Array[Presa]) -> void:
 	var achada: Presa = null
 	var viu := false
 	for p in presas:
-		var dx := p.x - c.x
-		var dz := p.z - c.z
-		var d := Vector2(dx, dz).length()
-		if d >= perto:
+		var d := _mapa.rumo(c.x, c.z, p.x, p.z).length()
+		var som := d if not _tem_andares else _mapa.longe(c.x, c.z, p.x, p.z)
+		if som >= perto:
 			continue
 		var f := maxf(p.visivel, 0.7) if p.id == m.alvo and _agora - m.viu_em < ATENTO else p.visivel
-		var ve: bool = d < VISAO.alcance * m.olhos * f * (1.0 if p.iluminada else visao) and (d < VISAO.colado * minf(1.0, f * 2) or Regras.entre_angulos(atan2(dx, dz), c.direcao) < VISAO.meia_abertura) and _mapa.visao_livre(c.x, c.z, p.x, p.z)
-		if ve or d < p.barulho * m.ouvidos * ouvidos:
-			perto = d
+		var ve: bool = d < VISAO.alcance * m.olhos * f * (1.0 if p.iluminada else visao) and (d < VISAO.colado * minf(1.0, f * 2) or Regras.entre_angulos(_mapa.angulo(c.x, c.z, p.x, p.z), c.direcao) < VISAO.meia_abertura) and _mapa.visao_livre(c.x, c.z, p.x, p.z)
+		if ve or som < p.barulho * m.ouvidos * ouvidos:
+			perto = som
 			achada = p
 			viu = ve
 	if not achada:
@@ -300,7 +315,7 @@ func _perceber(m: Mente, presas: Array[Presa]) -> void:
 		m.pode_gritar = _agora + 15 * TPS
 		m.parado_ate = _agora + TPS
 		for o: Mente in mentes.values():
-			if o != m and o.corpo.vivo and _dist(o.corpo, c.x, c.z) < Regras.BARULHO.grito:
+			if o != m and o.corpo.vivo and _mapa.longe(o.corpo.x, o.corpo.z, c.x, c.z) < Regras.BARULHO.grito:
 				_avisar(o, achada.x, achada.z)
 
 func _presa(id: String, presas: Array[Presa]) -> Presa:
@@ -331,7 +346,7 @@ func _agir(m: Mente, presas: Array[Presa], dt: float) -> void:
 			return
 		m.morde_em = 0.0
 		var p := _presa(m.alvo, presas)
-		if p and not p.livre and p.y < 0.5 and _dist(c, p.x, p.z) < Regras.MORDIDA.alcance_final:
+		if p and not p.livre and p.y < 0.5 and _toque(c, p.x, p.z) < Regras.MORDIDA.alcance_final:
 			morder.call(p.id, m.def.dano)
 		return
 	if _agora < m.parado_ate:
@@ -339,8 +354,8 @@ func _agir(m: Mente, presas: Array[Presa], dt: float) -> void:
 
 	if m.destino != Vector2.INF:
 		var p := _presa(m.alvo, presas)
-		if p and _dist(c, p.x, p.z) < Regras.MORDIDA.alcance and _mapa.linha_livre(c.x, c.z, p.x, p.z, 0.05):
-			c.direcao = atan2(p.x - c.x, p.z - c.z)
+		if p and _toque(c, p.x, p.z) < Regras.MORDIDA.alcance and _sem_nada(c.x, c.z, p.x, p.z):
+			c.direcao = _mapa.angulo(c.x, c.z, p.x, p.z)
 			if _agora >= m.pode_morder:
 				c.golpes = (c.golpes + 1) & 255
 				m.morde_em = _agora + Regras.MORDIDA.atraso * TPS
@@ -376,10 +391,10 @@ func _agir(m: Mente, presas: Array[Presa], dt: float) -> void:
 	var par: Mente = null
 	if sorte.call() < bando:
 		for o: Mente in mentes.values():
-			if o != m and o.corpo.vivo and absf(_dist(o.corpo, c.x, c.z) - 7) < 5:
+			if o != m and o.corpo.vivo and absf(_mapa.longe(o.corpo.x, o.corpo.z, c.x, c.z) - 7) < 5:
 				par = o
 				break
-	var rumo: float = atan2(par.corpo.x - c.x, par.corpo.z - c.z) if par else sorte.call() * TAU
+	var rumo: float = _mapa.angulo(c.x, c.z, par.corpo.x, par.corpo.z) if par else sorte.call() * TAU
 	var ate := _em_volta(c, rumo, 2 + sorte.call() * 4)
 	m.decide_em = _agora + 12 * TPS
 	if _mapa.linha_livre(c.x, c.z, ate.x, ate.y):
@@ -387,8 +402,8 @@ func _agir(m: Mente, presas: Array[Presa], dt: float) -> void:
 	else:
 		m.decide_em = _agora + TPS
 
-static func _em_volta(c: Estado.Oco, angulo: float, d: float) -> Vector2:
-	return Vector2(c.x + sin(angulo) * d, c.z + cos(angulo) * d)
+func _em_volta(c: Estado.Oco, angulo: float, d: float) -> Vector2:
+	return _mapa.assentar(c.x + sin(angulo) * d, c.z + cos(angulo) * d)
 
 func _ir_para(m: Mente, destino: Vector2, vel: float, dt: float, acao: int) -> void:
 	var c := m.corpo
@@ -409,6 +424,8 @@ func _ir_para(m: Mente, destino: Vector2, vel: float, dt: float, acao: int) -> v
 		_vencer(m, obstaculo, dx, dz)
 		return
 	m.hesita = 0.0
+	if _mapa.na_escada(c.x, c.z):
+		vel *= Regras.NA_ESCADA
 	if Movimento.mover(_mapa, c, dx / d, dz / d, vel * velocidade * dt):
 		c.acao = acao
 
@@ -422,7 +439,8 @@ func _vencer(m: Mente, bloco: int, dx: float, dz: float) -> void:
 		if _agora < m.hesita:
 			return
 		m.hesita = 0.0
-		m.travessia = Movimento.achar_travessia(_mapa, c.x, c.z, dx, dz, Movimento.TRANSPOR.duracao_oco)
+		var em_x := absf(dx) > absf(dz)
+		m.travessia = Movimento.achar_travessia(_mapa, c.x, c.z, dx if em_x else 0.0, 0.0 if em_x else dz, Movimento.TRANSPOR.duracao_oco)
 		if m.travessia:
 			c.travessias = (c.travessias + 1) & 255
 	elif _agora >= m.pode_bater:
@@ -433,9 +451,11 @@ func _vencer(m: Mente, bloco: int, dx: float, dz: float) -> void:
 ## Abre espaço entre Ocos encostados, sem empurrar ninguém para dentro da parede.
 func _afastar() -> void:
 	var l: Array[Estado.Oco] = []
+	var pisos := PackedInt32Array() # quanto tirar do z de cada um, para se comparar visto de cima
 	for m: Mente in mentes.values():
 		if m.corpo.vivo and not m.travessia:
 			l.append(m.corpo)
+			pisos.append(_mapa.andar(m.corpo.z) * _mapa.fundo_andar)
 	for i in l.size():
 		var a := l[i]
 		for j in range(i + 1, l.size()):
@@ -443,8 +463,8 @@ func _afastar() -> void:
 			var dx := b.x - a.x
 			if absf(dx) > ESPACO:
 				continue
-			var dz := b.z - a.z
-			if absf(dz) > ESPACO:
+			var dz := (b.z - pisos[j]) - (a.z - pisos[i])
+			if absf(dz) > ESPACO or (pisos[i] != pisos[j] and not _mapa.mesma_altura(a.x, a.z, b.x, b.z)):
 				continue
 			var d := Vector2(dx, dz).length()
 			if d >= ESPACO:
@@ -456,10 +476,11 @@ func _afastar() -> void:
 			_empurrar(b, ux * f, uz * f)
 
 func _empurrar(c: Estado.Oco, dx: float, dz: float) -> void:
-	if _mapa.cabe(c.x + dx, c.z):
-		c.x += dx
-	if _mapa.cabe(c.x, c.z + dz):
-		c.z += dz
+	# Um golpe forte leva mais de 1 m de uma vez: aos poucos, para não saltar o vão nem o lado da escada.
+	var n := maxi(1, ceili(maxf(absf(dx), absf(dz)) / 0.3)) if _tem_andares else 1
+	for i in n:
+		Movimento.levar(_mapa, c, c.x + dx / n, c.z)
+		Movimento.levar(_mapa, c, c.x, c.z + dz / n)
 
 ## Cria um Oco em alguma zona, longe dos jogadores.
 func _nascer(presas: Array[Presa], repoe := true) -> bool:
@@ -479,7 +500,7 @@ func _nascer(presas: Array[Presa], repoe := true) -> bool:
 				break
 		var x: float = o.x + sorte.call() * o.largura
 		var z: float = o.z + sorte.call() * o.fundo
-		if not _mapa.cabe(x, z) or presas.any(func(p: Presa) -> bool: return Vector2(p.x - x, p.z - z).length() < 18):
+		if not _mapa.cabe(x, z) or _mapa.na_escada(x, z) or presas.any(func(p: Presa) -> bool: return _mapa.rumo(x, z, p.x, p.z).length() < 18):
 			continue
 		var s: float = sorte.call()
 		var nome: String = o.nome.to_lower()

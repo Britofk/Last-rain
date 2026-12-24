@@ -12,9 +12,9 @@ class Parte:
 
 ## Quantos blocos cada móvel ocupa, em x e z, com a frente para +z. Os outros têm um só.
 const OCUPA := { cama = Vector2i(2, 2), mesa = Vector2i(2, 2), sofa = Vector2i(2, 1), banheira = Vector2i(2, 1), carro = Vector2i(2, 4), barraca = Vector2i(3, 3),
-	lousa = Vector2i(3, 1), altar = Vector2i(3, 1), banco_igreja = Vector2i(3, 1), maca = Vector2i(1, 2) }
+	lousa = Vector2i(3, 1), altar = Vector2i(3, 1), banco_igreja = Vector2i(3, 1), maca = Vector2i(1, 2), escrivaninha = Vector2i(2, 1), aparador = Vector2i(2, 1) }
 ## Móveis que ficam encostados: a distância do centro até a parede de trás.
-const ENCOSTA := { armario = 0.32, estante = 0.32, geladeira = 0.34, tv = 0.24, criado = 0.26, lavatorio = 0.32, sofa = 0.1, vaso = 0.44, lousa = 0.06, remedio = 0.3 }
+const ENCOSTA := { armario = 0.32, estante = 0.32, geladeira = 0.34, tv = 0.24, criado = 0.26, lavatorio = 0.32, sofa = 0.1, vaso = 0.44, lousa = 0.06, remedio = 0.3, arquivo = 0.34, bandeira = 0.3 }
 ## Altura do tampo de cada andar da prateleira.
 const PRATELEIRAS := [0.22, 0.53, 0.85, 1.16, 1.48]
 const BRANCA := Color("#efece2")
@@ -41,6 +41,7 @@ static func montar(o: Dictionary[String, ArrayMesh]) -> Dictionary:
 	r.muro = [Parte.nova(Geo.new().caixa(0, 0, 0, 0.2, 0.92, 0.2, branco).caixa(0, 0.92, 0, 0.25, 0.06, 0.25, Color("#b9b2a2")).malha(), Materiais.obter({ textura = "reboco", por_metro = 0.4 }))]
 	r.muro_lado = [Parte.nova(Geo.new().caixa(0.25, 0, 0, 0.5, 0.78, 0.15, branco).caixa(0.25, 0.78, 0, 0.5, 0.05, 0.2, Color("#b9b2a2")).malha(), r.muro[0].material)]
 	_da_cidade(r, o, cor)
+	_do_escritorio(r, cor)
 	r.bau = [Parte.nova(bau().malha(), tabua)]
 	r.faixa = [Parte.nova(Geo.new().caixa(0, 0, 0, 1, 0.012, 0.16, Color("#b7a768")).malha(), cor, false)]
 	return r
@@ -78,6 +79,33 @@ static func _da_cidade(r: Dictionary, o: Dictionary[String, ArrayMesh], cor: Mat
 	var predios := Geo.ler_modelos("predios")
 	for nome: String in ["ipe", "arvore_praca", "jardineira", "guarda_sol"]:
 		r[nome] = [Parte.nova(predios[nome], Materiais.obter({ alta = true }) if nome != "jardineira" else cor)]
+
+## Arquivo de aço, bandeiras de gabinete e a grade em volta do vão da escada.
+static func _do_escritorio(r: Dictionary, cor: Material) -> void:
+	var aco := Color("#8b979b")
+	var claro := Color("#a3aeb1")
+	var escuro := Color("#4d565a")
+	var arquivo := Geo.new()
+	for lado: float in [-0.235, 0.235]:
+		arquivo.caixa(lado, 0, 0, 0.45, 1.36, 0.56, aco)
+		for i in 4:
+			arquivo.caixa(lado, 0.05 + i * 0.325, 0.285, 0.41, 0.3, 0.02, claro).caixa(lado, 0.23 + i * 0.325, 0.3, 0.16, 0.03, 0.03, escuro).caixa(lado, 0.15 + i * 0.325, 0.297, 0.13, 0.05, 0.006, Color("#efeadb"))
+	arquivo.caixa(-0.2, 1.36, -0.02, 0.32, 0.2, 0.36, Color("#b98a58")).caixa(0.22, 1.36, 0.02, 0.24, 0.05, 0.32, Color("#efeadb")).caixa(0.23, 1.41, 0, 0.23, 0.04, 0.3, Color("#3f6f9a"))
+	r.arquivo = [Parte.nova(arquivo.malha(), cor)]
+	# Dois mastros num pé de madeira, com o pano caído em dobras.
+	var ouro := Color("#d9b04c")
+	var bandeira := Geo.new().caixa(0, 0, 0, 0.72, 0.1, 0.34, Color("#6b4630"))
+	for par: Array in [[-0.2, ["#2f8a4e", "#2f8a4e", "#e2bb3c", "#2f8a4e"]], [0.2, ["#f0ede4", "#3a63a0", "#f0ede4", "#3a63a0"]]]:
+		bandeira.caixa(par[0], 0.1, 0, 0.045, 1.9, 0.045, Color("#8a5c38")).bloco(0.1, 0.1, 0.1, par[0], 2.04, 0, ouro, Basis(Vector3.UP, PI / 4))
+		for i in 4: # cada dobra desce um pouco menos que a anterior
+			bandeira.caixa(par[0] - 0.02 + i * 0.062, 0.78 + i * 0.1, 0.05 - (i % 2) * 0.05, 0.07, 1.12 - i * 0.1, 0.07, Color(par[1][i]))
+	r.bandeira = [Parte.nova(bandeira.malha(), cor)]
+	# Um metro de grade, ao longo de x e no meio do bloco: fica na beira do vão, no andar de cima.
+	var ferro := Color("#3d4448")
+	var grade := Geo.new().caixa(0, 0.9, 0, 1, 0.06, 0.08, Color("#7a4f31")).caixa(0, 0.08, 0, 1, 0.035, 0.035, ferro)
+	for i in 5:
+		grade.caixa(-0.4 + i * 0.2, 0, 0, 0.035, 0.9, 0.035, ferro)
+	r.guarda_corpo = [Parte.nova(grade.malha(), cor)]
 
 ## Baú de tábuas com cantoneiras de metal.
 static func bau() -> Geo:

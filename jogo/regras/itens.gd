@@ -88,6 +88,7 @@ const SAQUE := {
 	caixa = { vazio = 0.5, de = 1, ate = 2, itens = { chocolate = 5, biscoito = 3, pilha = 4, lanterna = 1.5, taco = 1, pistola = 0.3, municao_pistola = 0.8 } },
 	farmacia = { vazio = 0.25, de = 1, ate = 3, itens = { curativo = 10, kit = 3, pano = 4, agua = 1 } },
 	escola = { vazio = 0.55, de = 1, ate = 2, itens = { biscoito = 5, maca = 5, garrafa = 4, chocolate = 2, mochila = 1.5, pano = 1 } },
+	escritorio = { vazio = 0.35, de = 1, ate = 2, itens = { pilha = 5, lanterna = 2, chocolate = 4, biscoito = 4, agua = 3, curativo = 2, municao_pistola = 0.8, pistola = 0.25 } },
 	igreja = { vazio = 0.2, de = 1, ate = 3, itens = { pano = 8, agua = 4, pao = 4, garrafa = 2, lanterna = 1 } },
 	carro = { vazio = 0.35, de = 1, ate = 3, itens = { agua = 4, refrigerante = 4, biscoito = 4, pano = 4, kit = 1.5, sucata = 4, martelo = 1.5, taco = 1, mochila = 1, lanterna = 1.5, pilha = 1.5, pistola = 0.2, municao_pistola = 0.5 } },
 	lixo = { vazio = 0.3, de = 1, ate = 3, itens = { garrafa = 9, sucata = 6, pano = 4, sardinha = 2, madeira = 3 } },
@@ -127,6 +128,8 @@ const NOME_MOVEL := {
 	carteira = "Carteira escolar",
 	altar = "Altar",
 	remedio = "Armário de remédios",
+	escrivaninha = "Escrivaninha",
+	arquivo = "Arquivo",
 }
 
 const ALCANCE := 1.6
@@ -149,18 +152,24 @@ static func novo_bau(bloco: int, largura: int) -> Recipiente:
 	r.blocos.append(bloco)
 	return r
 
-## Bloco livre à frente de quem quer construir, ou -1. Não vale na água nem ao lado de porta, para ninguém ficar preso.
+## Bloco livre à frente de quem quer construir, ou -1. Não vale na água, ao lado de porta nem na entrada de uma escada, para ninguém ficar preso.
 static func lugar_para_construir(m: Mapa, x: float, z: float, direcao: float) -> int:
+	if m.na_escada(x, z):
+		return -1
 	for d: float in [0.9, 1.3]:
 		var bx := floori(x + sin(direcao) * d)
 		var bz := floori(z + cos(direcao) * d)
-		if (bx == floori(x) and bz == floori(z)) or m.bloco_solido(bx, bz) or m.tipo("moveis", bx, bz) or m.tipo("natureza", bx, bz) or m.tipo("paredes", bx, bz) or m.tipo("chao", bx, bz) == "agua":
-			continue
-		if [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(v: Vector2i) -> bool: return m.tipo("paredes", bx + v.x, bz + v.y) == "porta"):
+		if (bx == floori(x) and bz == floori(z)) or not aceita_construcao(m, bx, bz):
 			continue
 		if m.visao_livre(x, z, bx + 0.5, bz + 0.5):
 			return bz * m.largura + bx
 	return -1
+
+## Pode haver um baú ou fogueira neste bloco?
+static func aceita_construcao(m: Mapa, bx: int, bz: int) -> bool:
+	if m.bloco_solido(bx, bz) or m.tipo("moveis", bx, bz) or m.tipo("natureza", bx, bz) or m.tipo("paredes", bx, bz) or m.tipo("chao", bx, bz) == "agua" or m.junto_da_escada(bx + 0.5, bz + 0.5):
+		return false
+	return not [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(v: Vector2i) -> bool: return m.tipo("paredes", bx + v.x, bz + v.y) == "porta")
 
 static func sortear(tabela: String, sorte: Callable = randf) -> Array[String]:
 	var r: Array[String] = []
@@ -240,7 +249,7 @@ static func alcanca_movel(m: Mapa, blocos: PackedInt32Array, x: float, z: float)
 		var bx := b % m.largura
 		var bz := b / m.largura
 		var d := Vector2(maxf(maxf(bx - x, 0.0), x - bx - 1), maxf(maxf(bz - z, 0.0), z - bz - 1)).length()
-		if d <= 0.95 and d < menor and m.visao_livre(x, z, bx + 0.5, bz + 0.5):
+		if d <= 0.95 and d < menor and m.mesma_altura(x, z, bx + 0.5, bz + 0.5) and m.visao_livre(x, z, bx + 0.5, bz + 0.5):
 			menor = d
 			melhor = Vector2(bx + 0.5, bz + 0.5)
 	return melhor
@@ -267,6 +276,6 @@ static func perto_de_peca(m: Mapa, tipos: Array, x: float, z: float) -> bool:
 				return true
 	return false
 
-## Item no chão: perto e sem parede no meio.
+## Item no chão: perto, sem parede nem piso no meio. No alto da escada, vale de um andar para o outro.
 static func alcanca_chao(m: Mapa, ix: float, iz: float, x: float, z: float) -> bool:
-	return Vector2(ix - x, iz - z).length() <= ALCANCE and m.visao_livre(x, z, ix, iz)
+	return m.rumo(x, z, ix, iz).length() <= ALCANCE and m.mesma_altura(x, z, ix, iz) and m.visao_livre(x, z, ix, iz)

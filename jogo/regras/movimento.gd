@@ -62,6 +62,15 @@ static func validar(o: Variant) -> Comando:
 	c.correr = o.get("correr") is bool and o.correr and not c.agachar
 	return c
 
+## Leva o corpo até este ponto, se couber, trocando de andar no alto da escada.
+static func levar(m: Mapa, c: Object, x: float, z: float) -> bool:
+	z += m.troca_de_andar(c.x, c.z, x, z)
+	if not m.cabe(x, z):
+		return false
+	c.x = x
+	c.z = z
+	return true
+
 ## Barrado por uma quina: anda de lado, no mesmo ritmo, até o caminho abrir.
 static func _contornar(m: Mapa, c: Object, no_x: bool, alvo: float, passo: float) -> void:
 	var d := 0.05
@@ -69,11 +78,9 @@ static func _contornar(m: Mapa, c: Object, no_x: bool, alvo: float, passo: float
 		for s: float in [1.0, -1.0]:
 			var lado := s * minf(d, passo)
 			if no_x:
-				if m.cabe(alvo, c.z + s * d) and m.cabe(c.x, c.z + lado):
-					c.z += lado
+				if m.cabe(alvo, c.z + s * d) and levar(m, c, c.x, c.z + lado):
 					return
-			elif m.cabe(c.x + s * d, alvo) and m.cabe(c.x + lado, c.z):
-				c.x += lado
+			elif m.cabe(c.x + s * d, alvo) and levar(m, c, c.x + lado, c.z):
 				return
 		d += 0.05
 
@@ -84,13 +91,13 @@ static func mover(m: Mapa, c: Object, dx: float, dz: float, passo: float) -> boo
 	var x0: float = c.x
 	var z0: float = c.z
 	var x := x0 + dx * passo
-	if m.cabe(x, c.z):
-		c.x = x
+	if levar(m, c, x, c.z):
+		pass
 	elif absf(dz) < 0.1:
 		_contornar(m, c, true, x, passo)
-	var z := z0 + dz * passo
-	if m.cabe(c.x, z):
-		c.z = z
+	var z := z0 + dz * passo + (m.andar(c.z) - m.andar(z0)) * m.fundo_andar
+	if levar(m, c, c.x, z):
+		pass
 	elif absf(dx) < 0.1:
 		_contornar(m, c, false, z, passo)
 	c.direcao = atan2(dx, dz)
@@ -103,11 +110,13 @@ static func saltar(cmd: Comando, andar: float, correr: float) -> Salto:
 	s.vel = (correr if cmd.correr else andar) if cmd.anda() else 0.0
 	return s
 
-## Avança o pulo. Devolve true quando os pés voltam ao chão. No ar não se atravessa nada.
+## Avança o pulo. Devolve true quando os pés voltam ao chão. No ar não se atravessa nada, e na escada se pousa.
 static func passo_salto(m: Mapa, c: Object, s: Salto, dt: float) -> bool:
 	s.vy -= GRAVIDADE * dt
 	c.y = maxf(0.0, c.y + s.vy * dt)
 	mover(m, c, s.dx, s.dz, s.vel * dt)
+	if m.na_escada(c.x, c.z):
+		c.y = 0.0
 	return c.y == 0.0
 
 ## Quanto do caminho já foi feito (0 a 1) quando passou esta fração do tempo.
@@ -149,7 +158,7 @@ static func achar_travessia(m: Mapa, x: float, z: float, dx: float, dz: float, d
 			v.z0 = lado if eixo_x else ini
 			v.x1 = fim if eixo_x else lado
 			v.z1 = lado if eixo_x else fim
-			if falta > meia + 0.7 or not m.cabe(v.x1, v.z1):
+			if falta > meia + 0.7 or not m.cabe(v.x1, v.z1) or m.na_escada(x, z) or m.na_escada(v.x1, v.z1):
 				break
 			v.duracao = duracao
 			v.bloco = i

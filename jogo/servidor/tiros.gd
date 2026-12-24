@@ -9,7 +9,7 @@ const RASTRO := TPS
 const QUEBRA := { chao = 0.05, firme = 0.3, vidro = 0.3, oco = 0.2 }
 
 class Voo:
-	var d := 0.0
+	var caminho: Tiro.Trajeto
 	var parou_em := 0
 	var furou := 0
 
@@ -41,7 +41,9 @@ func atirar(tipo: String, x: float, z: float, direcao: float, forca: float) -> v
 		t.em = _estado.tick
 		_proximo += 1
 		_estado.tiros[_proximo] = t
-		_voos[_proximo] = Voo.new()
+		var v := Voo.new()
+		v.caminho = Tiro.Trajeto.new(_terreno, a, forca, x, z, t.direcao)
+		_voos[_proximo] = v
 
 func passo(dt: float) -> void:
 	for id: int in _estado.tiros.keys():
@@ -56,28 +58,24 @@ func passo(dt: float) -> void:
 
 func _avancar(t: Estado.Disparo, v: Voo, dt: float) -> void:
 	var a := Tiro.arma(t.arma)
+	var c := v.caminho
 	var longe := Tiro.alcance(a, t.forca)
-	var ate := minf(longe, v.d + Tiro.velocidade(a, t.forca) * dt)
-	var vidros := []
-	var fim := Tiro.trecho(_terreno, a, t.forca, t.x, t.z, t.direcao, v.d, ate, vidros)
-	for o: Dictionary in _enxame.no_caminho(t.x, t.z, t.direcao, v.d, fim[0], func(d: float) -> float: return Tiro.altura(a, t.forca, d)):
+	var de := c.d
+	var bateu := c.avancar(minf(longe, de + Tiro.velocidade(a, t.forca) * dt))
+	for o: Dictionary in _enxame.no_caminho(c, de, c.d):
 		if _acertar(t, v, a, o):
 			return
-	for bloco: int in vidros:
+	for bloco: int in c.vidros:
 		vidro.call(bloco)
-	v.d = fim[0]
-	if fim[1]:
-		var p := _ponto(t, v.d)
-		if fim[1] == Tiro.Bate.VIDRO:
+	if bateu:
+		var p := c.ponto(c.d)
+		if bateu == Tiro.Bate.VIDRO:
 			vidro.call(floori(p.y) * _terreno.largura + floori(p.x))
 		else:
 			bater.call(p.x, p.y)
-		_parar(t, v, "vidro" if fim[1] == Tiro.Bate.VIDRO else "firme")
-	elif v.d >= longe - 0.001:
+		_parar(t, v, "vidro" if bateu == Tiro.Bate.VIDRO else "firme")
+	elif c.d >= longe - 0.001:
 		_parar(t, v, "chao")
-
-static func _ponto(t: Estado.Disparo, d: float) -> Vector2:
-	return Vector2(t.x + sin(t.direcao) * d, t.z + cos(t.direcao) * d)
 
 ## Fere o Oco. Verdadeiro se o tiro ficou nele.
 func _acertar(t: Estado.Disparo, v: Voo, a: Dictionary, o: Dictionary) -> bool:
@@ -92,18 +90,23 @@ func _acertar(t: Estado.Disparo, v: Voo, a: Dictionary, o: Dictionary) -> bool:
 	v.furou += 1
 	if v.furou <= a.get("fura", 0):
 		return false
-	v.d = o.d
+	v.caminho.d = o.d
 	_parar(t, v, "oco")
 	return true
 
 func _parar(t: Estado.Disparo, v: Voo, em: String) -> void:
-	t.ate = v.d
+	var d := v.caminho.d
+	t.ate = d
 	t.bateu = em
 	v.parou_em = _estado.tick
 	var a := Tiro.arma(t.arma)
 	if a.has("bala") or em == "oco" or randf() < QUEBRA[em]:
 		return
-	var p := _ponto(t, maxf(0.0, v.d - (0.0 if em == "chao" else 0.35)))
+	d = maxf(0.0, d - (0.0 if em == "chao" else 0.35))
+	var p := v.caminho.ponto(d)
+	while d > 0 and _terreno.andar(p.y) and _terreno.bloco_solido(floori(p.x), floori(p.y)): # em cima, não cai fora da casa
+		d = maxf(0.0, d - 0.1)
+		p = v.caminho.ponto(d)
 	derrubar.call(Estado.novo_item(a.municao), p.x, p.y)
 
 ## O Oco morreu: devolve o que estava cravado nele.

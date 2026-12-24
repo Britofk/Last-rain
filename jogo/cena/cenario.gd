@@ -19,6 +19,7 @@ const QUINTAL := [["CommonTree_1", 0.8], ["CommonTree_2", 0.85], ["CommonTree_3"
 
 ## Partes de móveis e de prédios que só barram a passagem: o desenho vem de outra peça.
 const INVISIVEIS := ["resto", "estorvo", "mureta", "predio"]
+const LADOS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 var mapa: Mapa
 ## Paredes, portas e janelas como estão agora.
@@ -49,8 +50,11 @@ func montar(m: Mapa, objetos: Dictionary[String, ArrayMesh], para_sol: Vector3, 
 			_enfeites.get_or_add(Vector2i(floori(e.x + e.largura / 2), floori(e.z + e.fundo / 2)), []).append(e)
 	_chao = Chao.new(m)
 	_casas.montar(m, objetos)
-	esquadrias.montar(m, objetos)
-	for i in m.camadas.chao.size(): # um bloco em cada nove basta
+	esquadrias.montar(m, objetos, _casas)
+	for z in m.zonas:
+		if z.tipo == "interior" and m.andar(z.z):
+			_mobiliar_andar(z)
+	for i in m.fundo_andar * m.largura: # um bloco em cada nove basta
 		var b := Vector2i(i % m.largura, i / m.largura)
 		if b.x % 3 == 0 and b.y % 3 == 0 and m.tipo("chao", b.x, b.y) == "agua":
 			_agua.append(Vector2(b) + Vector2(0.5, 0.5))
@@ -70,7 +74,8 @@ func mudar_construcao(bloco: int, tipo: String) -> void:
 		return
 	terreno.construir(bloco, tipo)
 	var no := Node3D.new()
-	no.position = Vector3(bloco % mapa.largura + 0.5, 0, bloco / mapa.largura + 0.5)
+	var onde := Vector2(bloco % mapa.largura + 0.5, bloco / mapa.largura + 0.5)
+	no.position = Vector3(onde.x, 0, onde.y)
 	for p: Pecas.Parte in _pecas[tipo]:
 		var m := MeshInstance3D.new()
 		m.mesh = p.malha
@@ -78,7 +83,8 @@ func mudar_construcao(bloco: int, tipo: String) -> void:
 		no.add_child(m)
 	if tipo == "fogueira":
 		no.add_child(Tempo.fogo(Vector3.ZERO))
-	add_child(no)
+	var em_cima := _casas.andar_em(onde.x, onde.y)
+	(em_cima if em_cima else self).add_child(no)
 	_construidos[bloco] = no
 
 ## Tudo como no começo, para o próximo mundo.
@@ -95,6 +101,10 @@ func mudar_objeto(bloco: int, estado: int, tabuas := 0) -> void:
 		esquadrias.mudar(bloco, estado)
 		esquadrias.pregar(bloco, tabuas)
 
+## O que está neste ponto do mapa pode aparecer? No andar de cima, só enquanto ele está à vista. O térreo a própria casa encobre.
+func a_vista(x: float, z: float) -> bool:
+	return not mapa.andar(z) or mapa.na_escada(x, z) or _casas.a_vista(x, z)
+
 ## Metros até a água mais próxima, para o som dela.
 func ate_a_agua(p: Vector2) -> float:
 	var d := 99.0
@@ -104,9 +114,10 @@ func ate_a_agua(p: Vector2) -> float:
 
 ## Nome do chão num ponto, para o som dos passos.
 func solo(x: float, z: float) -> String:
-	return "moita" if mapa.na_moita(x, z) else mapa.tipo("chao", floori(x), floori(z))
+	return "moita" if mapa.na_moita(x, z) else "piso" if mapa.na_escada(x, z) else mapa.tipo("chao", floori(x), floori(z))
 
-## Mantém só os pedaços em volta do centro da tela e atualiza telhados e recortes pelo jogador. Devolve se ele está dentro de uma casa.
+## Mantém só os pedaços em volta do centro da tela e atualiza telhados e recortes pelo jogador. "jogador" é um ponto do mapa; "centro", da cena.
+## Devolve se ele está debaixo de um teto.
 func atualizar(jogador: Vector2, centro: Vector2) -> bool:
 	var c := Vector2i((centro / TC).floor())
 	for k: Vector2i in _chunks.keys():
@@ -119,7 +130,9 @@ func atualizar(jogador: Vector2, centro: Vector2) -> bool:
 			if not _chunks.has(k):
 				_chunks[k] = _pedaco(a, b)
 				add_child(_chunks[k])
-	var casa := _casas.atualizar(jogador.x, jogador.y)
+	var vista := _casas.atualizar(jogador.x, jogador.y)
+	var casa: Dictionary = vista.casa
+	RenderingServer.global_shader_parameter_set("piso", vista.piso)
 	RenderingServer.global_shader_parameter_set("dentro", 1.0 if casa else 0.0)
 	if casa:
 		RenderingServer.global_shader_parameter_set("interior", Vector4(casa.x, casa.z, casa.x + casa.largura, casa.z + casa.fundo))
@@ -152,6 +165,30 @@ func _pedaco(a: int, b: int) -> Node3D:
 			_bloco(x, z)
 	var no := Node3D.new()
 	no.add_child(_chao.pedaco(a * TC, b * TC, TC))
+	_descarregar(no)
+	return no
+
+## O andar de cima de uma casa: piso, móveis e a grade em volta do vão. Fica pronto desde o começo, escondido.
+func _mobiliar_andar(zona: Dictionary) -> void:
+	_lote_pecas = {}
+	_lote_plantas = {}
+	_lote_luzes = []
+	var vao := func(x: int, z: int) -> bool: return mapa.na_escada(x, z) or (Mapa.dentro_da_zona(zona, x, z) and not zona.props.has("aberto") and mapa.tipo("chao", x, z) == "")
+	for z in range(int(zona.z), int(zona.z + zona.fundo)):
+		for x in range(int(zona.x), int(zona.x + zona.largura)):
+			_conteudo(x, z)
+			if vao.call(x, z) or mapa.tipo("chao", x, z) == "" or mapa.tipo("paredes", x, z) in ["parede", "janela"]:
+				continue
+			for d: Vector2i in LADOS:
+				if vao.call(x + d.x, z + d.y) and not (mapa.na_escada(x + d.x, z + d.y) and mapa.de_ponta(x + d.x + 0.5, z + d.y + 0.5, x + 0.5, z + 0.5)):
+					_por("guarda_corpo", x + 0.5 + d.x * 0.45, z + 0.5 + d.y * 0.45, PI / 2 if d.x else 0.0)
+	var no := _casas.andar_em(zona.x, zona.z)
+	if not zona.props.has("aberto"): # a laje já vem com o piso
+		no.add_child(_chao.piso(zona))
+	_descarregar(no)
+
+## Põe no nó o que o lote juntou.
+func _descarregar(no: Node3D) -> void:
 	for l in _lote_luzes:
 		no.add_child(l)
 	for par: Array in [[_lote_pecas, _pecas], [_lote_plantas, _plantas]]:
@@ -172,11 +209,10 @@ func _pedaco(a: int, b: int) -> Node3D:
 				if not p.sombra:
 					malha.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				no.add_child(malha)
-	return no
 
 ## Além da borda o mapa continua em mata fechada, só para os olhos: ninguém chega lá.
 func _alem(x: int, z: int) -> void:
-	var solo_perto := mapa.tipo("chao", clampi(x, 0, mapa.largura - 1), clampi(z, 0, mapa.fundo - 1))
+	var solo_perto := mapa.tipo("chao", clampi(x, 0, mapa.largura - 1), clampi(z, 0, mapa.fundo_andar - 1))
 	if solo_perto != "grama":
 		return
 	if posmod(x, 2) == posmod(z, 2) and _acaso(x, z, 12) < 0.2:
@@ -186,9 +222,12 @@ func _alem(x: int, z: int) -> void:
 		_plantar("Grass_Common_Short", x, z, 0.3, 40, "#aebb83", 1)
 
 func _bloco(x: int, z: int) -> void:
-	if x < 0 or z < 0 or x >= mapa.largura or z >= mapa.fundo:
+	if x < 0 or z < 0 or x >= mapa.largura or z >= mapa.fundo_andar:
 		_alem(x, z)
-		return
+	else:
+		_conteudo(x, z)
+
+func _conteudo(x: int, z: int) -> void:
 	var chao := mapa.tipo("chao", x, z)
 	var parede := mapa.tipo("paredes", x, z)
 	var movel := mapa.tipo("moveis", x, z)
@@ -209,13 +248,15 @@ func _bloco(x: int, z: int) -> void:
 			if mapa.tipo("paredes", x + d.x, z + d.y) in ["cerca", "muro", "parede"]:
 				_por("trilho" if parede == "cerca" else "muro_lado", x + 0.5, z + 0.5, n * PI / 2)
 			n += 1
-	if movel and not movel in INVISIVEIS:
+	if movel.begins_with("escada_"):
+		_por_escada(x, z)
+	elif movel and not movel in INVISIVEIS:
 		_mobiliar(movel, x, z)
 	match nat:
 		"ipe", "arvore_praca", "jardineira":
 			_por(nat, x + 0.5, z + 0.5, r * 20 if nat != "jardineira" else 0.0)
 		"arvore":
-			var borda := mini(mini(x, z), mini(mapa.largura - 1 - x, mapa.fundo - 1 - z))
+			var borda := mini(mini(x, z), mini(mapa.largura - 1 - x, mapa.fundo_andar - 1 - z))
 			var lista: Array = BRASIL if mapa.nome == "vila" else MATA if borda < 9 else QUINTAL
 			if mapa.nome == "vila" and r > 0.94:
 				_por("ipe", x + 0.5, z + 0.5, r * 400)
@@ -252,6 +293,12 @@ func _bloco(x: int, z: int) -> void:
 		_plantar("Flower_3_Group", x, z, 0.24, 61, "#e2dcc4", 0.8)
 	if not nat and _acaso(x, z, 70) < 0.02:
 		_plantar("Plant_1", x, z, 0.4, 71, "#dde3bd", 0.8)
+
+## Um lance por fileira, posto quando se chega ao bloco do pé. No andar de cima, os mesmos blocos são o vão.
+func _por_escada(x: int, z: int) -> void:
+	var sobe: Vector2i = Mapa.SOBE[mapa.degrau[z * mapa.largura + x]]
+	if not mapa.andar(z) and not mapa.na_escada(x - sobe.x, z - sobe.y):
+		_por("escada", x + 0.5 + sobe.x * 1.5, z + 0.5 + sobe.y * 1.5, atan2(-sobe.x, -sobe.y))
 
 ## Escolhe para onde o móvel olha: de costas para a parede, virado para a rua ou para a televisão.
 func _mobiliar(tipo: String, x: int, z: int) -> void:

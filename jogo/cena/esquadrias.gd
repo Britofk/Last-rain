@@ -1,6 +1,6 @@
 class_name Esquadrias
 extends Node3D
-## Portas e janelas: a parte que se mexe. O batente fica na parede (ver casas.gd).
+## Portas e janelas: a parte que se mexe. O batente fica na parede (ver casas.gd). As do andar de cima ficam no nó dele.
 
 const VIDRO := Color("#a9cdd2")
 const BAIXO := 0.8
@@ -20,10 +20,12 @@ class Peca:
 
 ## Bloco -> Peca.
 var pecas := {}
+var _mapa: Mapa
 ## Só as que ainda se mexem precisam de conta a cada quadro.
 var _mexendo := {}
 
-func montar(mapa: Mapa, objetos: Dictionary[String, ArrayMesh]) -> void:
+func montar(mapa: Mapa, objetos: Dictionary[String, ArrayMesh], casas: Casas) -> void:
+	_mapa = mapa
 	var madeira := Materiais.obter({ alta = true, casa = true })
 	var vidro := Materiais.obter({ alta = true, casa = true, opacidade = 0.42 })
 	var folha := Geo.de_malha(objetos.porta_folha)
@@ -38,13 +40,14 @@ func montar(mapa: Mapa, objetos: Dictionary[String, ArrayMesh]) -> void:
 		p.tabuas = MeshInstance3D.new()
 		p.tabuas.material_override = Materiais.obter({ textura = "madeira", por_metro = 0.9, alta = true, casa = true })
 		p.no.add_child(p.tabuas)
-		add_child(p.no)
+		var em_cima := casas.andar_em(o.x, o.z)
+		(em_cima if em_cima else self).add_child(p.no)
 		if o.tipo == "porta":
 			var g := Geo.new().juntar(folha)
 			for casa in mapa.zonas:
 				if casa.tipo == "interior" and Mapa.dentro_da_zona(casa, o.x, o.z) and (o.x == casa.x or o.z == casa.z or o.x == casa.x + casa.largura - 1 or o.z == casa.z + casa.fundo - 1):
 					_tingir(g, Color(str(casa.props.get("porta", "#8e3b32"))))
-			p.folha.mesh = g.marcar(o.x + 0.5, o.z + 0.5, 0 if o.em_x else 1).malha()
+			p.folha.mesh = _marcada(g, o)
 			p.folha.material_override = madeira
 			p.folha.position.x = -0.46
 		else:
@@ -52,6 +55,9 @@ func montar(mapa: Mapa, objetos: Dictionary[String, ArrayMesh]) -> void:
 			p.folha.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pecas[o.bloco] = p
 		mudar(o.bloco, 0, true)
+
+func _marcada(g: Geo, o: Movel) -> ArrayMesh:
+	return g.marcar(o.x + 0.5, _mapa.no_mundo(o.x, o.z + 0.5).z, 0 if o.em_x else 1).malha()
 
 func obter(bloco: int) -> Movel:
 	return pecas[bloco].o if pecas.has(bloco) else null
@@ -62,7 +68,7 @@ func mudar(bloco: int, estado: int, ja := false) -> void:
 		return
 	p.estado = estado
 	if p.o.tipo == "janela":
-		p.folha.mesh = _vidraca(estado, bloco).marcar(p.o.x + 0.5, p.o.z + 0.5, 0 if p.o.em_x else 1).malha()
+		p.folha.mesh = _marcada(_vidraca(estado, bloco), p.o)
 		return
 	p.alvo = -1.75 if estado == Regras.PORTA.aberta else 0.0
 	p.caindo = estado == Regras.PORTA.arrombada
@@ -91,7 +97,7 @@ func pregar(bloco: int, n: int) -> void:
 			for ponta: float in [-0.5, 0.5]: # cabeças dos pregos
 				var onde := giro * Vector3(ponta, 0, 0)
 				g.bloco(0.035, 0.035, 0.02, onde.x, alturas[i] + onde.y, lado * 0.17, Color("#4b4f52"))
-	p.tabuas.mesh = g.marcar(p.o.x + 0.5, p.o.z + 0.5, 0 if p.o.em_x else 1).malha() if n else null
+	p.tabuas.mesh = _marcada(g, p.o) if n else null
 
 ## Pancada: treme por um instante.
 func bater(bloco: int) -> void:

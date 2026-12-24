@@ -88,14 +88,15 @@ export const imagem = (defs: Def[]) => png(defs.length * PX, PX, (x, y) => {
   const cor = defs[Math.floor(x / PX)][1], b = x % PX === 0 || y === 0 || x % PX === PX - 1 || y === PX - 1;
   return cor.map((v) => (b ? v - 24 : v));
 });
-export function mapaTiled(N: number, fonte: string, camadas: Record<string, number[]>, zonas: Obj[]) {
-  const nomes = Object.keys(camadas);
+/** "andar": fundo de cada andar, quando o de cima vem logo abaixo do térreo no desenho. */
+export function mapaTiled(N: number, fonte: string, camadas: Record<string, number[]>, zonas: Obj[], andar = 0) {
+  const nomes = Object.keys(camadas), fundo = andar ? andar * 2 : N;
   return {
     type: "map", version: "1.10", tiledversion: "1.12.2", orientation: "orthogonal", renderorder: "right-down", infinite: false, compressionlevel: -1,
-    width: N, height: N, tilewidth: PX, tileheight: PX, nextlayerid: 6, nextobjectid: zonas.length + 1,
+    width: N, height: fundo, tilewidth: PX, tileheight: PX, nextlayerid: 6, nextobjectid: zonas.length + 1, ...(andar ? { properties: [{ name: "andar", type: "int", value: andar }] } : {}),
     tilesets: [{ firstgid: 1, source: fonte }],
     layers: [
-      ...nomes.map((name, i) => ({ id: i + 1, name, type: "tilelayer", width: N, height: N, x: 0, y: 0, opacity: 1, visible: true, data: camadas[name] })),
+      ...nomes.map((name, i) => ({ id: i + 1, name, type: "tilelayer", width: N, height: fundo, x: 0, y: 0, opacity: 1, visible: true, data: camadas[name] })),
       { id: 5, name: "zonas", type: "objectgroup", draworder: "topdown", x: 0, y: 0, opacity: 1, visible: true,
         objects: zonas.map((o, i) => ({ id: i + 1, name: o.name, type: o.type, x: o.x * PX, y: o.y * PX, width: o.w * PX, height: o.h * PX, rotation: 0, visible: true,
           properties: Object.entries(o.props ?? {}).map(([name, value]) => ({ name, type: tipoProp(value), value })) })) },

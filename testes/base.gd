@@ -174,6 +174,7 @@ func teste_lanterna() -> void:
 
 ## A regra da etapa: o mundo volta igual depois de fechar.
 func teste_salvar_e_voltar() -> void:
+	seed(1) # sem isto, de vez em quando um Oco mata alguém durante a espera
 	w = Mundo.new()
 	var a: Estado.Jogador = w.estado.jogadores[w.entrar("Ana", "caio")]
 	var b: Estado.Jogador = w.estado.jogadores[w.entrar("Beto", "dandara")]

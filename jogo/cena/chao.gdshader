@@ -44,7 +44,11 @@ void vertex() {
 
 void fragment() {
 	vec2 p = no_mundo.xz;
+#ifdef POR_BLOCO // andar de cima: a cor do vértice diz o que é: vermelho assoalho, verde ladrilho, azul a beira da laje
+	vec4 w = vec4(0.0, 0.0, COLOR.r, 0.0);
+#else
 	vec4 w = texture(mascara, p / tamanho);
+#endif
 	float n = (texture(t_terra, p * 0.13).g + texture(t_terra, p.yx * 0.31).g) / MEDIA - 2.0;
 	float grande = texture(t_grama, p * 0.021).g / MEDIA + texture(t_grama, p.yx * 0.047 + 0.3).g / MEDIA - 2.0;
 	vec3 cor = mix(grama, seca, clamp(0.35 + grande * 1.6, 0.0, 0.85)) * texture(t_grama, p * 0.42).rgb / MEDIA;
@@ -54,7 +58,11 @@ void fragment() {
 	float beira = w.g + n * 0.16;
 	cor = mix(cor, terra * 0.8, smoothstep(0.18, 0.4, beira) * 0.8);
 	cor = mix(cor, asfalto * texture(t_asfalto, p * 0.3).rgb / MEDIA * (0.94 + grande * 0.4), smoothstep(0.4, 0.5, beira));
+#ifdef POR_BLOCO
+	vec4 w2 = vec4(0.0, COLOR.g, 0.0, 0.0);
+#else
 	vec4 w2 = texture(pisos, p / tamanho);
+#endif
 	// Calçada em placas de 2 m, com junta e um tom por placa.
 	vec2 placa = p / 2.0, junta = abs(fract(placa) - 0.5);
 	float tom = fract(sin(dot(floor(placa), vec2(12.99, 78.23))) * 43758.5);
@@ -71,6 +79,9 @@ void fragment() {
 	float duro = max(smoothstep(0.4, 0.5, beira), smoothstep(0.46, 0.54, w2.r));
 	cor *= 1.0 - fora * mix(0.22, 0.38, duro);
 	cor += vec3(0.55, 0.6, 0.62) * gotas(p) * fora * mix(0.05, 0.2, duro);
+#ifdef POR_BLOCO
+	if (COLOR.b > 0.5) cor = vec3(0.42, 0.39, 0.34) * (0.95 + n * 0.1);
+#endif
 	ALBEDO = cor;
 	ROUGHNESS = 1.0;
 	EMISSION = luz_do_ceu(cor, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);

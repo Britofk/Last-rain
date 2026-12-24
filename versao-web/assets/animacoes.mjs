@@ -60,9 +60,21 @@ const mistura = (a, b, k) => {
   for (const n of new Set([...Object.keys(a), ...Object.keys(b)])) { const x = a[n] ?? b[n], y = b[n] ?? a[n]; r[n] = { q: x.q?.clone().slerp(y.q ?? x.q, k), t: x.t?.clone().lerp(y.t ?? x.t, k) }; }
   return r;
 };
+/** Meio da sola do pé, em z, na pose de descanso (os corpos do kit têm todos o mesmo pé). */
+const SOLA = -0.05;
+/** Do meio da sola até a ponta do pé. */
+const PONTA = 0.165;
 const suave = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 /** Curva por pontos [t, valor], suave entre eles. */
 const curva = (pontos, t) => { let i = 0; while (i < pontos.length - 2 && t > pontos[i + 1][0]) i++; const [a, x] = pontos[i], [b, y] = pontos[i + 1]; return x + (y - x) * suave((t - a) / (b - a)); };
+
+/** Curva por pontos [t, ...valores] que não para nos do meio; sai e chega parada. */
+const fio = (pontos, n, t) => {
+  let i = 0; while (i < pontos.length - 2 && t > pontos[i + 1][0]) i++;
+  const a = pontos[i], b = pontos[i + 1], v = (k) => k <= 0 || k >= pontos.length - 1 ? 0 : (pontos[k + 1][n] - pontos[k - 1][n]) / (pontos[k + 1][0] - pontos[k - 1][0]);
+  const d = b[0] - a[0], u = (t - a[0]) / d, u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * a[n] + (u3 - 2 * u2 + u) * d * v(i) + (3 * u2 - 2 * u3) * b[n] + (u3 - u2) * d * v(i + 1);
+};
 
 export function conversor(doc, ual1, ual2, kay) {
   const alvo = new Esqueleto(doc), fontes = [[new Esqueleto(ual2), (n) => n], [new Esqueleto(ual1), (n) => NOMES1[n]], [new Esqueleto(kay), (n) => NOMES3[n]]];
@@ -81,8 +93,8 @@ export function conversor(doc, ual1, ual2, kay) {
   }
   const PONTA_FONTE = { upperarm: "lowerarm", lowerarm: "hand", thigh: "calf", calf: "foot" };
 
-  /** Converte um quadro da biblioteca em giros locais do personagem. */
-  function converter(fonte, nome, t, ereto = 0) {
+  /** Converte um quadro da biblioteca em giros locais do personagem. "inclina": parte do corpo -> quanto tomba para a frente, em radianos. */
+  function converter(fonte, nome, t, ereto = 0, inclina = null) {
     const [esq, trad] = fonte, ref = esq.mundo(), m = esq.mundo(esq.quadro(nome, t)), giro = {};
     for (const [destino, origem] of Object.entries(MAPA)) {
       const o = trad(origem), corrige = new Quaternion(), p = ponta(rep, destino);
@@ -90,6 +102,7 @@ export function conversor(doc, ual1, ual2, kay) {
       const mudou = m[o].q.clone().multiply(ref[o].q.clone().invert());
       // O kit já nasce curvado: "ereto" desconta parte da inclinação da coluna e mais ainda da cabeça.
       if (/Abdomen|Torso|Shoulder/.test(destino)) mudou.slerp(new Quaternion(), ereto * 0.6); else if (/Neck|Head/.test(destino)) mudou.slerp(new Quaternion(), ereto);
+      if (inclina?.[destino.split(".")[0]]) mudou.premultiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), inclina[destino.split(".")[0]]));
       giro[destino] = mudou.multiply(corrige).multiply(rep[destino].q);
     }
     const quadril = trad("pelvis"), k = altura / ref[quadril].p.y;
@@ -213,5 +226,66 @@ export function conversor(doc, ual1, ual2, kay) {
       return k > 0.93 ? mistura(l, base, suave((k - 0.93) / 0.07)) : l;
     });
   }
-  return { copiar, transpor, compor };
+  /**
+   * Subir ou descer escada. O tronco e os braços vêm da caminhada; as pernas são refeitas para pisar nos degraus de verdade.
+   * Um ciclo são dois passos: cada um vence um degrau, então cada pé pula um. A raiz fica parada; quem toca a animação a faz andar pela
+   * altura já vencida, contada a partir do pé (subindo) ou do alto (descendo): fase = altura / (2 × degrau), sem a parte inteira.
+   * Medidas em metros, na "escala" do boneco no jogo. "antes" e "depois": quanto o pé pousa à frente do corpo e quanto fica para trás.
+   */
+  function escada(nome, { lib = 1, clipe = "Walk_Loop", desce = false, degrau = [0.5, 0.3375], escala = 1.08, antes, depois, inclina, ereto = 0, T = 1, folga = 0.05, arrasta = 0, hesita = 0, balanco = 0.05 }) {
+    const f = fontes[lib - 1 ? 0 : 1], dura = f[0].duracao(clipe), [fundura, espelho] = degrau, ciclo = 2 * fundura, sobe = desce ? -1 : 1;
+    // Quando, na caminhada, o pé esquerdo está mais à frente: é o instante em que ele pousa.
+    let pousa = 0, longe = -Infinity;
+    for (let i = 0; i < 60; i++) { const m = f[0].mundo(f[0].quadro(clipe, (i / 60) * dura)), d = m[f[1]("foot_l")].p.z - m[f[1]("foot_r")].p.z; if (d > longe) { longe = d; pousa = i / 60; } }
+    /** Meio da sola do pé L em relação à raiz, e quanto ele está inclinado, com o corpo a "s" metros do começo da escada. */
+    const pisada = (L, s) => {
+      const meio = L === "L" ? fundura / 2 : fundura * 1.5, mole = L === "R" ? arrasta : 0, d = (((s - (meio - antes)) % ciclo) + ciclo) % ciclo, apoio = antes + depois;
+      // "x": quanto o corpo já passou do meio do degrau pisado. O pé pisa um pouco mais perto da quina, para ter como sair.
+      const x = d - antes, beira = desce ? 0.04 : -0.04, y = espelho / 2 - sobe * (espelho / fundura) * x, solta = desce ? 0.6 : 0.34, ponta = desce ? 0.5 : 0;
+      // No fim do apoio o calcanhar levanta e a ponta continua no degrau. Descendo, é também a ponta que chega primeiro.
+      const pe = (z, y, gira) => ({ z, y: y + PONTA * escala * Math.sin(gira), gira });
+      if (d <= apoio) return pe(beira - x, y, Math.max(solta * suave((d / apoio - 0.68) / 0.32), ponta * (1 - suave(d / apoio / 0.3))));
+      // No ar, contorna a quina dos dois degraus: [instante, avanço, altura].
+      const t = (d - apoio) / (ciclo - apoio), f = folga * (1 - 0.6 * mole), e = espelho;
+      const voo = desce ? [[0, 0, 0], [0.2, 0.14, f * 0.4], [0.42, 0.44, -e * 0.05], [0.66, 0.8, -e * 0.8], [0.86, 0.98, -e * 1.5], [1, 1, -2 * e]]
+        : [[0, 0, 0], [0.2, -0.05, e * 0.6], [0.4, 0.07, e + f], [0.65, 0.48, 2 * e + f], [0.86, 0.9, 2 * e + f * 0.7], [1, 1, 2 * e]];
+      return pe(beira - x + fio(voo, 1, t) * ciclo, y + fio(voo, 2, t), desce ? solta * (1 - suave(t / 0.45)) + ponta * suave((t - 0.45) / 0.55) : solta * (1 - suave(t / (0.45 + 0.3 * mole))));
+    };
+    const quadro = (fase) => {
+      const s = fase * ciclo, relogio = fase - ((fundura / 2 - antes) / ciclo) + pousa, l = converter(f, clipe, (((relogio % 1) + 1) % 1) * dura, ereto, inclina), raiz = rep.Root;
+      for (const L of "LR") {
+        const p = pisada(L, s), osso = `Foot.${L}`, gira = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), p.gira);
+        // O osso fica no calcanhar; a sola é medida na pose de descanso.
+        const base = new Vector3(rep[osso].p.x, 0, SOLA), alvoP = rep[osso].p.clone().sub(base).applyQuaternion(gira).add(new Vector3(base.x, p.y / escala, p.z / escala));
+        l[osso] = { q: raiz.q.clone().invert().multiply(gira).multiply(rep[osso].q), alvo: alvoP };
+      }
+      return l;
+    };
+    const N = Math.round(T * 30), qs = Array.from({ length: N + 1 }, (_, i) => quadro(i / N));
+    // O quadril fica o mais alto que as duas pernas deixam, e balança o mesmo que na caminhada.
+    const perna = rep["UpperLeg.L"].p.distanceTo(rep["LowerLeg.L"].p) + rep["LowerLeg.L"].p.distanceTo(rep["Foot.L"].p);
+    const alturas = qs.map((q) => {
+      const m = alvo.mundo(q); let teto = Infinity;
+      for (const L of "LR") { const c = m[`UpperLeg.${L}`].p, a = q[`Foot.${L}`].alvo, h = Math.hypot(c.x - a.x, c.z - a.z), r = perna * 0.985; teto = Math.min(teto, a.y + Math.sqrt(Math.max(0, r * r - h * h)) - c.y); }
+      return teto;
+    });
+    // O corpo cede quando o pé pousa e se ergue sobre a perna de apoio, sem passar do que as pernas alcançam.
+    const livre = alturas.slice(0, N).map((a) => Math.min(a, Math.min(...alturas) + balanco)), roda = (i) => livre[((i % N) + N) % N];
+    const macio = livre.map((_, i) => { let v = 0, p = 0; for (let k = -5; k <= 5; k++) { const w = 1 + Math.cos((k / 6) * Math.PI); v += roda(i + k) * w; p += w; } return v / p; });
+    const sobra = Math.max(0, ...macio.map((v, i) => v - alturas[i]));
+    qs.forEach((q, i) => {
+      const cede = hesita * (0.5 + 0.5 * Math.sin(2 * Math.PI * (i / N) + 2)); // um dos passos pesa mais
+      q.Body = { ...q.Body, t: q.Body.t.clone().add(new Vector3(0, macio[i % N] - sobra - cede, 0)) };
+      for (const L of "LR") {
+        // Primeiro o tornozelo no fim da canela, que é de onde se mede a perna; depois ela vai até o pé.
+        const { q: giro, alvo: alvoP } = q[`Foot.${L}`], canela = alvo.mundo(q)[`LowerLeg.${L}`], r = rep[`LowerLeg.${L}`];
+        q[`Foot.${L}`] = { q: giro, t: rep[`Foot.${L}`].p.clone().sub(r.p).applyQuaternion(canela.q.clone().multiply(r.q.clone().invert())).add(canela.p).sub(rep.Root.p) };
+        alcancar(q, L, alvoP, 1, true);
+      }
+    });
+    qs[N] = qs[0];
+    gravar(nome, T, (k) => qs[Math.round(k * N)]);
+    return { subida: ciclo / fundura * espelho, quadril: [Math.min(...macio), Math.max(...macio)].map((v) => (v - sobra) * escala) };
+  }
+  return { copiar, transpor, compor, escada };
 }

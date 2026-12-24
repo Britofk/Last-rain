@@ -133,7 +133,7 @@ func _voltar(motivo: String) -> void:
 func _process(dt: float) -> void:
 	if _cenario and not _partida: # passeio atrás do menu
 		var meio: Vector2 = PASSEIO[_cenario.mapa.nome]
-		_palco.mirar(meio.x + sin(Rede.agora() / 14) * 6, meio.y, false)
+		_palco.mirar(Vector3(meio.x + sin(Rede.agora() / 14) * 6, 0, meio.y), false)
 		_cenario.atualizar(meio, meio)
 		_palco.atualizar(minf(dt, 0.1))
 

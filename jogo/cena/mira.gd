@@ -54,7 +54,7 @@ static func cor(sobra: float, resto: float) -> Color:
 	var u := (sobra - resto) / maxf(0.01, 1 - resto)
 	return MEIO.lerp(FORTE, u * 2 - 1) if u > 0.5 else FRACO.lerp(MEIO, u * 2)
 
-## Redesenha. "corpos": posições dos Ocos à vista. Devolve { metros, dano }: até onde vai e o dano no fim, de 0 a 1.
+## Redesenha. "corpos": posições dos Ocos à vista, no mapa. Devolve { metros, dano }: até onde vai e o dano no fim, de 0 a 1.
 func mostrar(mapa: Mapa, tipo: String, forca: float, x: float, z: float, direcao: float, andando: bool, corpos: Array, dt: float) -> Dictionary:
 	_tempo += dt
 	var a := Tiro.arma(tipo)
@@ -65,12 +65,16 @@ func mostrar(mapa: Mapa, tipo: String, forca: float, x: float, z: float, direcao
 	var n := 0
 	var volta := {}
 	for l: Array in linhas:
-		var ao := Vector2(sin(l[0]), cos(l[0]))
-		var fim := Tiro.ate_onde(mapa, a, forca, x, z, l[0])
+		var caminho := Tiro.Trajeto.new(mapa, a, forca, x, z, l[0])
+		caminho.avancar(Tiro.alcance(a, forca))
+		var fim := caminho.d
 		var pegou := false
 		for c: Vector2 in corpos:
-			var d := Tiro.acerta(x, z, l[0], c.x, c.y)
-			if d < fim:
+			var d := caminho.acerta(c.x, c.y)
+			if d >= fim:
+				continue
+			var h := caminho.altura_em(d) - mapa.altura(c.x, c.y)
+			if h > -0.3 and h < Tiro.CORPO.em_pe:
 				fim = d
 				pegou = true
 		var d := PRIMEIRO + fmod(_tempo * 0.9, 1.0) * ESPACO # os pontos correm devagar no sentido do tiro
@@ -78,14 +82,13 @@ func mostrar(mapa: Mapa, tipo: String, forca: float, x: float, z: float, direcao
 			var s := Tiro.sobra(a, forca, d)
 			var k := cor(s, a.resto)
 			k.a = l[1] * clampf((d - PRIMEIRO) * 2 + 0.3, 0, 1) * (0.55 + 0.4 * s)
-			var p := Vector3(x + ao.x * d, Tiro.altura(a, forca, d), z + ao.y * d)
-			_pontos.multimesh.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3.ONE * lerpf(0.05, 0.12, s) * (1.0 if l[1] == 1 else 0.7)), p))
+			_pontos.multimesh.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3.ONE * lerpf(0.05, 0.12, s) * (1.0 if l[1] == 1 else 0.7)), caminho.no_mundo(d)))
 			_pontos.multimesh.set_instance_color(n, k)
 			n += 1
 			d += ESPACO
 		if l[1] == 1.0:
 			var s := Tiro.sobra(a, forca, fim)
-			_fim.position = Vector3(x + ao.x * fim, 0.06 if not pegou else 0.12, z + ao.y * fim)
+			_fim.position = caminho.no_mundo(fim) + Vector3.UP * ((0.06 if not pegou else 0.12) - Tiro.altura(a, forca, fim))
 			_fim.scale = Vector3(1, 0.25, 1) * (1.5 if pegou else 1.0)
 			_fim.material_override.albedo_color = Color(cor(s, a.resto), 0.95 if pegou else 0.75)
 			volta = { metros = fim, dano = s, pegou = pegou }

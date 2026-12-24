@@ -4,7 +4,10 @@ extends Node3D
 
 const ESCALA := 1.15
 static var _modelos: Dictionary[String, ArrayMesh] = {}
+var cenario: Cenario
 var _malhas := {}
+## Os do andar de cima somem com ele: id -> ponto do mapa.
+var _de_cima := {}
 
 static func malha(tipo: String) -> ArrayMesh:
 	return modelos()[tipo]
@@ -57,15 +60,25 @@ func atualizar(chao: Dictionary) -> void:
 		var giro := int(id.substr(1)) * 2.4
 		m.scale = Vector3.ONE * ESCALA
 		m.rotation.y = giro
+		var onde := cenario.mapa.no_mundo(i.x, i.z)
+		if cenario.mapa.na_escada(i.x, i.z): # em cima do degrau, não da inclinação
+			onde.y = minf(floorf(onde.y / Boneco.DEGRAU.y) + 1, 8) * Boneco.DEGRAU.y
+		elif onde.y:
+			_de_cima[id] = Vector2(i.x, i.z)
 		# Armas têm o cabo na origem: centraliza para ficar onde caiu.
 		var meio := b.get_center().z * ESCALA
-		m.position = Vector3(i.x - sin(giro) * meio, 0.02 - b.position.y * ESCALA, i.z - cos(giro) * meio)
+		m.position = onde + Vector3(-sin(giro) * meio, 0.02 - b.position.y * ESCALA, -cos(giro) * meio)
 		if i.tipo in ["flecha", "virote"]: # fincada no chão
 			m.basis = Basis(Vector3.UP, giro) * Basis(Vector3.RIGHT, 0.55) * Basis.from_scale(Vector3.ONE * ESCALA)
-			m.position = Vector3(i.x, 0, i.z) - m.basis.z * (b.end.z - 0.07) # a ponta entra um pouco
+			m.position = onde - m.basis.z * (b.end.z - 0.07) # a ponta entra um pouco
 		add_child(m)
 		_malhas[id] = m
 	for id: String in _malhas.keys():
 		if not chao.has(id):
 			_malhas[id].queue_free()
 			_malhas.erase(id)
+			_de_cima.erase(id)
+
+func mostrar() -> void:
+	for id: String in _de_cima:
+		_malhas[id].visible = cenario.a_vista(_de_cima[id].x, _de_cima[id].y)

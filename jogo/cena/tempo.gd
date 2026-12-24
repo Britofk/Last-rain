@@ -62,7 +62,7 @@ func atualizar(dt: float, minutos: float, chuva: float) -> void:
 	_palco.iluminar(lerpf(0.085, 0.605, dia) * lerpf(1, 0.35, chuva), cor)
 	_gotas.emitting = chuva > 0.02
 	_gotas.amount_ratio = clampf(chuva, 0.05, 1)
-	_gotas.position = _palco.centro + Vector3(0, 8.5, 0)
+	_gotas.position = Vector3(_palco.centro.x, 9.3, _palco.centro.z)
 	_lampadas = move_toward(_lampadas, 1.0 if dia < 0.45 else 0.0, dt * 0.8)
 	var rede := _lampadas if Regras.tem_energia(minutos) else 0.0
 	for l: OmniLight3D in get_tree().get_nodes_in_group("lampada"):

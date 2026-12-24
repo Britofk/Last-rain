@@ -9,7 +9,11 @@ const ESCALA := 1.08
 const NAS_COSTAS := Transform3D(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector3(0, 0.5, -0.42))
 ## Animações que precisam dos dois braços: enquanto tocam, a mira e a comida soltam as mãos.
 const DUAS_MAOS := ["Empurrao", "Transpor", "Rolar", "Recuar", "DesviarEsq", "DesviarDir", "Mexer", "Slash", "Stab", "Soco", "SocoOutro", "Death"]
-const REPETEM := ["Idle", "Walk", "Run", "Run_Arms", "Agachado", "AndarAgachado", "OcoParado", "OcoAndar"]
+const REPETEM := ["Idle", "Walk", "Run", "Run_Arms", "Agachado", "AndarAgachado", "OcoParado", "OcoAndar", "SubirEscada", "DescerEscada"]
+## Degrau da peça "escada": fundura e altura. Um ciclo de SubirEscada e DescerEscada vence dois.
+const DEGRAU := Vector2(0.5, Regras.ALTURA_ANDAR / 8)
+## Metros, no começo e no fim da escada, em que o passo dela se mistura com o andar comum.
+const EMENDA := 0.4
 ## Encaixe das armas do kit no osso da mão direita.
 static var NA_MAO := Transform3D(Basis(Quaternion(0.43332, -0.55689, -0.43981, 0.55559).normalized()) * Basis(Vector3.BACK, PI), Vector3(-0.0116, 0.1046, -0.0458))
 ## Quem um Oco comum foi em vida. Só muda a aparência: a força é a mesma.
@@ -63,6 +67,7 @@ var _resta := 0.0
 ## Segundos em que a animação única não pode ser cortada por outra menor.
 var _presa := 0.0
 var _caido := false
+var _estendido := false
 var _brilho := 0.0
 var _vista := 1.0
 ## Lugar do corpo -> { tipo, no }.
@@ -72,6 +77,18 @@ var bracos: Bracos
 var _solta_maos := false
 ## -1 anda de costas.
 var _sentido := 1.0
+## Para onde sobe a escada em que está, ou zero fora dela; metros já andados nela e o comprimento.
+var _rampa := Vector2.ZERO
+var _feito := 0.0
+var _lance := 0.0
+## 1 subindo, -1 descendo.
+var _vai := 0.0
+## 1 com os dois pés no mesmo degrau, 0 andando.
+var _apoio := 0.0
+## 1 no passo comum das pontas da escada.
+var _costura := 0.0
+## 1 estendido sobre os degraus.
+var _deitado := 0.0
 
 static func material(mapa: Texture2D) -> ShaderMaterial:
 	if not _materiais.has(mapa):
@@ -112,6 +129,7 @@ func _ajustar(nome: String, valor: Variant) -> void:
 
 ## Movimento contínuo: parado, andar, correr, agachar ou pular.
 func acao(n: int) -> void:
+	_estendido = n in [A.CAIDO, A.DERRUBADO]
 	if n == _acao or not _ap.base.has(n):
 		return
 	var pousou := _acao == A.PULAR
@@ -126,6 +144,51 @@ func acao(n: int) -> void:
 func _mover(mistura: float) -> void:
 	var b: Array = _ap.base[_acao]
 	_anim.play(b[0], mistura, b[1] * _sentido)
+
+func _anda() -> bool:
+	return _acao in [A.ANDAR, A.CORRER, A.ANDAR_AGACHADO]
+
+## Diz em que ponto da escada o corpo está. "sobe": para que lado ela sobe, visto de cima, ou zero fora dela.
+func na_escada(sobe: Vector2, feito := 0.0, lance := 0.0) -> void:
+	_vai = signf(feito - _feito) if sobe and sobe == _rampa and feito != _feito else _vai if sobe else 0.0
+	_rampa = sobe
+	_feito = feito
+	_lance = lance
+
+## O passo da escada acompanha a altura já vencida, e não o relógio: o pé cai sempre em cima de um degrau.
+func _pisar_degraus(dt: float) -> void:
+	var livre := _resta <= 0 and not _caido
+	var andando := livre and _rampa and _anda()
+	var falta := _lance - _feito if _vai > 0 else _feito
+	if andando and falta > EMENDA:
+		var sobe := Vector2(sin(rotation.y), cos(rotation.y)).dot(_rampa) >= 0
+		var nome := "SubirEscada" if sobe else "DescerEscada"
+		if _anim.current_animation != nome:
+			_anim.play(nome, 0.3)
+		var ciclo := 2 * DEGRAU.x
+		_anim.seek(fposmod((_feito if sobe else _lance - _feito) / ciclo - dt, 1.0) * _anim.current_animation_length)
+	elif livre and _anim.current_animation in ["SubirEscada", "DescerEscada"]:
+		_mover(0.3)
+	# Parado, vai para o meio do degrau mais próximo; caído, deita na inclinação da escada.
+	_apoio = move_toward(_apoio, float(_rampa != Vector2.ZERO and not _anda() and not _deita()), dt * 6)
+	_deitado = move_toward(_deitado, float(_rampa != Vector2.ZERO and _deita()), dt * 4)
+	_costura = move_toward(_costura, float(andando and falta <= EMENDA), dt * 6)
+	if _apoio <= 0 and _deitado <= 0 and _costura <= 0:
+		_corpo.position = Vector3.ZERO
+		_corpo.basis = Basis.from_scale(_corpo.scale)
+		return
+	var degrau := clampf(floorf(_feito / DEGRAU.x), 0, _lance / DEGRAU.x - 1)
+	var ao := Vector3(_rampa.x, 0, _rampa.y).rotated(Vector3.UP, -rotation.y)
+	var k := smoothstep(0, 1, _apoio)
+	var falta_subir := (degrau + 1) * DEGRAU.y - _feito * DEGRAU.y / DEGRAU.x
+	# No passo comum das pontas, um pé está neste degrau e o outro no de baixo: o corpo fica no meio.
+	k = maxf(k, 0.5 * _costura * smoothstep(0, 0.25, _feito))
+	_corpo.position = ao * ((degrau + 0.5) * DEGRAU.x - _feito) * smoothstep(0, 1, _apoio) + Vector3.UP * (falta_subir * k + 0.2 * _deitado)
+	var tomba := Basis(ao.cross(Vector3.UP).normalized(), atan2(DEGRAU.y, DEGRAU.x) * _deitado) if _deitado > 0 and ao else Basis.IDENTITY
+	_corpo.basis = tomba * Basis.from_scale(_corpo.scale)
+
+func _deita() -> bool:
+	return _caido or _estendido
 
 ## De costas para onde anda: as pernas vão ao contrário.
 func de_costas(sim: bool) -> void:
@@ -238,5 +301,7 @@ func animar(dt: float) -> void:
 		_brilho = maxf(0, _brilho - dt * 5)
 		_ajustar("brilho", Vector3(0.28, 0.05, 0.03) * _brilho)
 	bracos.devolver()
+	if _rampa or _apoio > 0 or _deitado > 0 or _costura > 0 or _anim.current_animation in ["SubirEscada", "DescerEscada"]:
+		_pisar_degraus(dt)
 	_anim.advance(dt)
 	bracos.aplicar(dt, _caido or (_resta > 0 and _solta_maos))
