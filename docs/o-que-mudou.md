@@ -6,7 +6,7 @@ Cada item mostra como era, como ficou, as vantagens e as desvantagens. É preenc
 
 | Etapa | Situação |
 |---|---|
-| Escadas e interiores | Implementado; em teste final |
+| Escadas e interiores | Implementado; o conselho pediu retoques |
 | 1. Mundo sem fim | Em construção |
 | 2. Água e natação | A fazer |
 | 3. Gráficos, vegetação e animais | A fazer |
@@ -31,7 +31,7 @@ Medido no seu computador (RTX 4060 Ti). O passo do servidor é a conta de zumbis
 
 ## Escadas e interiores
 
-**Situação:** implementado; em teste final.
+**Situação:** implementado; o conselho pediu retoques.
 
 | | Antes | Agora |
 |---|---|---|
@@ -39,12 +39,13 @@ Medido no seu computador (RTX 4060 Ti). O passo do servidor é a conta de zumbis
 | Sobrados | Sem acesso ao andar de cima | Escada que funciona e andar de cima mobiliado |
 | Subir escada | Não existia | Animação própria, com o pé acompanhando o degrau |
 | Zumbis | Só no térreo | Também sobem e descem escadas |
+| Cobertura da garagem | Tapava a escada vista de dentro | Some quando você está no térreo da casa |
 | Zumbis presos em cercas (teste) | 3 de 38 | 0 de 321 |
 
 **Vantagens:** mais lugares para explorar e se abrigar; o andar de cima usa as mesmas regras de porta, móvel e visão do térreo.
 
 **Desvantagens:**
-- Nas casas 2, 4 e 14, a cobertura branca da garagem ou da varanda tapa parte do térreo visto de dentro.
+- No canto da casa 13, o zumbi não alcança o jogador. Em correção.
 - Na casa 15, a porta aberta no alto da escada esconde parte do personagem.
 - Uma flecha atirada pela janela de cima cai do lado de dentro.
 
